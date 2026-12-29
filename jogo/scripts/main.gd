@@ -60,8 +60,25 @@ var rotulo_nota: Label3D
 var rotulo_terminal: Label3D
 var rotulo_final: Label3D
 var rotulo_dialogo: Label3D
+# v2: cena viva (entregador anda, cancela, caminhão entra de ré, descarga)
+var caminhao: Node3D
+var rodas: Array = []
+var entregador: Node3D
+var ent_braco_esq: Node3D
+var ent_braco_dir: Node3D
+var ent_perna_esq: Node3D
+var ent_perna_dir: Node3D
+var cancela: Node3D
+var alavanca: Node3D
+var caminhando := false
+var caminhao_andando := false
+var animando := false
+var botoes_lancamento := {}
+var lancados := {}
+var botao_confirmar: Node3D
+var dedos := {}  # mão -> lista de pivôs dos dedos (luva de funcionário)
 
-var etapa := 0  # 0 menu, 1 entregador, 2 nota, 3 mercadoria, 4 lançamento, 5 guardar, 6 fim
+var etapa := 0  # 0 menu, 1 entregador, 2 nota, 7 autorizar, 8 animação, 3 mercadoria, 4 lançamento, 5 guardar, 6 fim
 var modo_apresentacao := false
 var pontos := 0
 var erros := 0
@@ -123,12 +140,22 @@ func _material(cor: Color) -> StandardMaterial3D:
 	return m
 
 
-func _caixa_mesh(pai: Node, pos: Vector3, tam: Vector3, cor: Color, nome := "CaixaMesh") -> MeshInstance3D:
+func _material_textura(caminho: String, repeticao := Vector3.ONE) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	if ResourceLoader.exists(caminho):
+		m.albedo_texture = load(caminho)
+	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST_WITH_MIPMAPS
+	m.uv1_scale = repeticao
+	m.roughness = 0.92
+	return m
+
+
+func _caixa_mesh(pai: Node, pos: Vector3, tam: Vector3, cor: Color, nome := "CaixaMesh", textura := "", repeticao := Vector3.ONE) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
 	mi.name = nome
 	var mesh := BoxMesh.new()
 	mesh.size = tam
-	mesh.material = _material(cor)
+	mesh.material = _material_textura(textura, repeticao) if textura != "" else _material(cor)
 	mi.mesh = mesh
 	mi.position = pos
 	pai.add_child(mi)
@@ -196,13 +223,14 @@ func _area_interativa(pai: Node, pos: Vector3, tam: Vector3, tipo: String, id: S
 	return area
 
 
-func _botao(pai: Node, texto: String, pos: Vector3, id: String, cor := COR_TEAL, largura := 1.15) -> void:
+func _botao(pai: Node, texto: String, pos: Vector3, id: String, cor := COR_TEAL, largura := 1.15) -> Node3D:
 	var no := Node3D.new()
 	no.position = pos
 	pai.add_child(no)
 	_caixa_mesh(no, Vector3.ZERO, Vector3(largura, 0.24, 0.06), cor)
 	_rotulo(no, texto, Vector3(0, 0, 0.05), 54, Color.WHITE, false)
 	_area_interativa(no, Vector3.ZERO, Vector3(largura, 0.3, 0.22), "botao", id)
+	return no
 
 
 func _montar_jogador() -> void:
@@ -225,13 +253,50 @@ func _montar_jogador() -> void:
 
 
 func _montar_mao(tracker: String) -> XRController3D:
+	# Mãozinha de funcionário com luva de trabalho (sem mostrar o controle).
 	var mao := XRController3D.new()
 	mao.tracker = tracker
 	origem.add_child(mao)
-	_esfera(mao, Vector3.ZERO, 0.045, COR_AMARELO)
+	var esquerda := tracker == "left_hand"
+	var sinal := -1.0 if esquerda else 1.0
+	var luva := Color("#f2c230")       # luva amarela de operação
+	var palma_cor := Color("#e0a81e")
+	var punho := Color("#1f9e8f")      # punho/manga do uniforme (identidade própria)
+	# Manga/punho atrás da mão
+	_caixa_mesh(mao, Vector3(0, -0.01, 0.13), Vector3(0.11, 0.11, 0.16), punho)
+	_caixa_mesh(mao, Vector3(0, -0.01, 0.045), Vector3(0.105, 0.105, 0.05), Color("#10222e"))
+	# Palma
+	_caixa_mesh(mao, Vector3(0, 0, -0.03), Vector3(0.095, 0.045, 0.13), palma_cor)
+	_caixa_mesh(mao, Vector3(0, 0.028, -0.03), Vector3(0.1, 0.02, 0.13), luva)
+	# Dedos articulados (fecham ao apertar o gatilho)
+	var lista: Array = []
+	for i in range(4):
+		var x := -0.036 + float(i) * 0.024
+		var dedo := Node3D.new()
+		dedo.position = Vector3(x, 0.005, -0.095)
+		mao.add_child(dedo)
+		_caixa_mesh(dedo, Vector3(0, 0, -0.032), Vector3(0.021, 0.032, 0.07), luva)
+		_caixa_mesh(dedo, Vector3(0, -0.004, -0.075), Vector3(0.02, 0.028, 0.035), palma_cor)
+		lista.append(dedo)
+	# Polegar do lado interno
+	var polegar := Node3D.new()
+	polegar.position = Vector3(-sinal * 0.055, -0.01, -0.045)
+	polegar.rotation_degrees = Vector3(0, sinal * 38, 0)
+	mao.add_child(polegar)
+	_caixa_mesh(polegar, Vector3(0, 0, -0.035), Vector3(0.024, 0.034, 0.075), luva)
+	lista.append(polegar)
+	dedos[mao] = lista
 	mao.button_pressed.connect(_ao_apertar_botao.bind(mao))
 	mao.button_released.connect(_ao_soltar_botao.bind(mao))
 	return mao
+
+
+func _fechar_mao(mao: XRController3D, fechada: bool) -> void:
+	if not dedos.has(mao):
+		return
+	for dedo in dedos[mao]:
+		var tw := create_tween()
+		tw.tween_property(dedo, "rotation_degrees:x", -72.0 if fechada else 0.0, 0.13)
 
 
 func _montar_raio(mao: XRController3D) -> MeshInstance3D:
@@ -280,22 +345,24 @@ func _montar_cenario() -> void:
 	forma_chao.shape = caixa_chao
 	forma_chao.position = Vector3(0, -0.05, 0)
 	chao.add_child(forma_chao)
-	_caixa_mesh(self, Vector3(0, -0.05, 0), Vector3(12, 0.1, 12), COR_CHAO, "Chao")
+	_caixa_mesh(self, Vector3(0, -0.05, 0), Vector3(16, 0.1, 22), COR_CHAO, "Chao", "res://texturas/concreto.png", Vector3(6, 6, 6))
 	_caixa_mesh(self, Vector3(0, 0.012, -2.6), Vector3(9, 0.025, 0.18), COR_AMARELO)
 	_caixa_mesh(self, Vector3(-2.2, 0.012, 0), Vector3(0.18, 0.025, 7), COR_AMARELO)
 
 	# Paredes do fundo e laterais (baixas, para não fechar o ambiente)
-	_caixa_mesh(self, Vector3(0, 1.6, 5.2), Vector3(12, 3.2, 0.2), COR_PAREDE)
-	_caixa_mesh(self, Vector3(-5.2, 1.6, 0), Vector3(0.2, 3.2, 12), COR_PAREDE)
-	_caixa_mesh(self, Vector3(5.2, 1.6, 0), Vector3(0.2, 3.2, 12), COR_PAREDE)
+	_caixa_mesh(self, Vector3(0, 1.6, 5.2), Vector3(12, 3.2, 0.2), COR_PAREDE, "ParedeFundo", "res://texturas/parede.png", Vector3(4, 1.2, 1))
+	_caixa_mesh(self, Vector3(-5.2, 1.6, 0), Vector3(0.2, 3.2, 12), COR_PAREDE, "ParedeE", "res://texturas/parede.png", Vector3(4, 1.2, 1))
+	_caixa_mesh(self, Vector3(5.2, 1.6, 0), Vector3(0.2, 3.2, 12), COR_PAREDE, "ParedeD", "res://texturas/parede.png", Vector3(4, 1.2, 1))
 	_rotulo(self, "MERCADO BOM PREÇO — DOCA DE RECEBIMENTO", Vector3(0, 2.9, 5.0), 72, Color.WHITE)
 
 	_montar_caminhao()
+	_montar_portaria()
 	_montar_entregador()
 	_montar_mesa_conferencia()
 	_montar_zona_divergencia()
 	_montar_terminal()
 	_montar_prateleiras()
+	_montar_menu_objetos()
 
 
 func _placa(texto: String, pos: Vector3, cor: Color) -> void:
@@ -305,8 +372,8 @@ func _placa(texto: String, pos: Vector3, cor: Color) -> void:
 
 func _montar_caminhao() -> void:
 	var t := Node3D.new()
-	t.position = Vector3(-2.9, 0, -4.6)
-	t.rotation_degrees = Vector3(0, 18, 0)
+	caminhao = t
+	t.position = Vector3(-2.9, 0, -10.6)
 	add_child(t)
 	# Baú aberto virado para a doca
 	_caixa_mesh(t, Vector3(0, 1.55, -0.9), Vector3(2.2, 2.1, 0.12), COR_BAU)          # fundo
@@ -319,29 +386,134 @@ func _montar_caminhao() -> void:
 	# Cabine
 	_caixa_mesh(t, Vector3(0, 1.0, -2.2), Vector3(2.0, 1.5, 1.4), COR_AZUL)
 	_caixa_mesh(t, Vector3(0, 1.55, -2.85), Vector3(1.8, 0.6, 0.1), Color("#bfe3ff"))
-	# Rodas
+	# Faixa refletiva, lanternas e para-choque (traseira virada para a doca)
+	_caixa_mesh(t, Vector3(0, 0.78, 1.78), Vector3(2.2, 0.16, 0.06), COR_VERMELHO)
+	_caixa_mesh(t, Vector3(-0.95, 0.95, 1.8), Vector3(0.28, 0.18, 0.05), Color("#ff5252"))
+	_caixa_mesh(t, Vector3(0.95, 0.95, 1.8), Vector3(0.28, 0.18, 0.05), Color("#ff5252"))
+	_caixa_mesh(t, Vector3(0, 0.42, 1.82), Vector3(2.3, 0.22, 0.1), Color("#37474f"))
+	_caixa_mesh(t, Vector3(0, 2.45, 1.78), Vector3(1.6, 0.22, 0.05), COR_AMARELO)
+	_rotulo(t, "CUIDADO: VEÍCULO EM MARCHA À RÉ", Vector3(0, 2.45, 1.86), 36, Color("#10222e"))
+	# Rodas (guardadas para girar quando o caminhão anda)
+	rodas.clear()
 	for p in [Vector3(-1.0, 0.42, 1.2), Vector3(1.0, 0.42, 1.2), Vector3(-1.0, 0.42, -2.3), Vector3(1.0, 0.42, -2.3)]:
-		_cilindro(t, p, 0.42, 0.3, Color("#1c1c1c"), Vector3(0, 0, 90))
-	_rotulo(t, "TRANSPORTADORA\nENTREGA RÁPIDA", Vector3(1.18, 1.8, 0.2), 52, COR_AZUL)
+		var roda := _cilindro(t, p, 0.42, 0.3, Color("#1c1c1c"), Vector3(0, 0, 90))
+		rodas.append(roda)
+		_cilindro(roda, Vector3(0, 0.16, 0), 0.16, 0.32, Color("#b0bec5"))
+	for lado in [-1.16, 1.16]:
+		var plano := MeshInstance3D.new()
+		var quad := QuadMesh.new()
+		quad.size = Vector2(2.6, 1.3)
+		quad.material = _material_textura("res://texturas/bau_caminhao.png")
+		plano.mesh = quad
+		plano.position = Vector3(lado, 1.62, 0.4)
+		plano.rotation_degrees = Vector3(0, 90 if lado > 0 else -90, 0)
+		t.add_child(plano)
 	_placa("RECEBIMENTO", Vector3(-2.9, 3.15, -3.4), COR_AZUL)
 
 
+func _montar_portaria() -> void:
+	# Portão com cancela entre a rua e a doca + poste de autorização
+	for x in [-4.7, -1.1]:
+		_caixa_mesh(self, Vector3(x, 0.65, -6.4), Vector3(0.28, 1.3, 0.28), Color("#546e7a"))
+		_caixa_mesh(self, Vector3(x, 1.38, -6.4), Vector3(0.36, 0.16, 0.36), COR_AMARELO)
+	# Cercas laterais do portão
+	for i in range(5):
+		_caixa_mesh(self, Vector3(-5.0, 0.55, -6.4 + float(i) * 0.0), Vector3(0.08, 1.1, 0.08), Color("#78909c"))
+	_caixa_mesh(self, Vector3(-4.95, 0.95, -6.4), Vector3(0.5, 0.07, 0.07), Color("#78909c"))
+	_caixa_mesh(self, Vector3(-0.55, 0.95, -6.4), Vector3(1.1, 0.07, 0.07), Color("#78909c"))
+	for i in range(3):
+		_caixa_mesh(self, Vector3(-0.95 + float(i) * 0.4, 0.55, -6.4), Vector3(0.08, 1.1, 0.08), Color("#78909c"))
+	# Braço da cancela (pivot no poste esquerdo, listras vermelho/branco)
+	cancela = Node3D.new()
+	cancela.position = Vector3(-4.55, 1.15, -6.4)
+	add_child(cancela)
+	for i in range(7):
+		var cor := COR_VERMELHO if i % 2 == 0 else Color.WHITE
+		_caixa_mesh(cancela, Vector3(0.25 + float(i) * 0.48, 0, 0), Vector3(0.48, 0.13, 0.07), cor)
+	_placa("PORTARIA", Vector3(-2.9, 2.35, -6.35), Color("#37474f"))
+	# Cones de sinalização na doca
+	for pos in [Vector3(-4.3, 0, -3.1), Vector3(-1.5, 0, -3.1), Vector3(1.9, 0, -3.3), Vector3(-4.4, 0, 0.9)]:
+		var cone := MeshInstance3D.new()
+		var cm := CylinderMesh.new()
+		cm.top_radius = 0.05
+		cm.bottom_radius = 0.19
+		cm.height = 0.52
+		cm.radial_segments = 12
+		cm.material = _material(COR_LARANJA)
+		cone.mesh = cm
+		cone.position = pos + Vector3(0, 0.26, 0)
+		add_child(cone)
+		_caixa_mesh(self, pos + Vector3(0, 0.02, 0), Vector3(0.42, 0.04, 0.42), COR_LARANJA)
+	# Pilha de paletes e caixas de estoque decorativas
+	for i in range(4):
+		_caixa_mesh(self, Vector3(-4.45, 0.09 + float(i) * 0.17, 2.6), Vector3(1.25, 0.14, 1.05), Color("#a67c52"))
+	_caixa_mesh(self, Vector3(3.9, 0.3, 3.6), Vector3(0.62, 0.6, 0.62), COR_PAPELAO)
+	_caixa_mesh(self, Vector3(3.9, 0.92, 3.6), Vector3(0.55, 0.55, 0.55), COR_PAPELAO)
+	_caixa_mesh(self, Vector3(3.2, 0.3, 3.75), Vector3(0.62, 0.6, 0.62), Color("#b98a5e"))
+	# Poste de autorização de entrada (alavanca + botão verde)
+	var poste := Node3D.new()
+	poste.position = Vector3(1.45, 0, -2.95)
+	poste.rotation_degrees = Vector3(0, -12, 0)
+	add_child(poste)
+	_caixa_mesh(poste, Vector3(0, 0.55, 0), Vector3(0.34, 1.1, 0.3), Color("#37474f"))
+	_caixa_mesh(poste, Vector3(0, 1.22, 0.02), Vector3(0.62, 0.5, 0.12), COR_PAINEL)
+	_rotulo(poste, "AUTORIZAR
+ENTRADA", Vector3(0, 1.62, 0.1), 46, Color("#ffe082"))
+	alavanca = Node3D.new()
+	alavanca.position = Vector3(-0.16, 1.12, 0.12)
+	alavanca.rotation_degrees = Vector3(0, 0, 38)
+	poste.add_child(alavanca)
+	_caixa_mesh(alavanca, Vector3(0, 0.17, 0), Vector3(0.05, 0.36, 0.05), Color("#b0bec5"))
+	_esfera(alavanca, Vector3(0, 0.38, 0), 0.075, COR_VERMELHO)
+	var botao_verde := _cilindro(poste, Vector3(0.16, 1.18, 0.12), 0.11, 0.07, COR_VERDE, Vector3(90, 0, 0))
+	botao_verde.name = "BotaoAutorizar"
+	_area_interativa(poste, Vector3(0, 1.22, 0.1), Vector3(0.75, 0.75, 0.45), "autorizar", "autorizar")
+
+
 func _montar_entregador() -> void:
+	# Entregador em blocos pixelados, com braços/pernas articulados p/ andar.
 	var e := Node3D.new()
-	e.position = Vector3(-1.15, 0, -2.75)
+	entregador = e
+	e.position = Vector3(-1.7, 0, -7.1)
 	add_child(e)
-	_cilindro(e, Vector3(-0.14, 0.4, 0), 0.11, 0.8, Color("#33415c"))
-	_cilindro(e, Vector3(0.14, 0.4, 0), 0.11, 0.8, Color("#33415c"))
-	var tronco := _cilindro(e, Vector3(0, 1.15, 0), 0.26, 0.75, COR_LARANJA)
-	tronco.scale = Vector3(1, 1, 0.72)
-	_cilindro(e, Vector3(-0.38, 1.12, 0), 0.08, 0.65, COR_LARANJA, Vector3(0, 0, 14))
-	_cilindro(e, Vector3(0.38, 1.12, 0), 0.08, 0.65, COR_LARANJA, Vector3(0, 0, -14))
-	_esfera(e, Vector3(0, 1.78, 0), 0.21, Color("#c98d64"))
-	_cilindro(e, Vector3(0, 1.95, 0), 0.23, 0.12, COR_AZUL)          # boné
-	_caixa_mesh(e, Vector3(0, 1.9, 0.26), Vector3(0.34, 0.04, 0.24), COR_AZUL)
-	_rotulo(e, "Entregador\n(aperta o gatilho nele)", Vector3(0, 2.35, 0), 48, Color.WHITE)
-	_area_interativa(e, Vector3(0, 1.15, 0), Vector3(0.85, 2.0, 0.7), "entregador", "entregador")
-	rotulo_dialogo = _rotulo(self, "", Vector3(-1.15, 2.75, -2.4), 50, Color("#fff3b0"))
+	var pele := Color("#8d5a3b")
+	var uniforme := COR_LARANJA
+	var calca := Color("#263238")
+	ent_perna_esq = Node3D.new()
+	ent_perna_esq.position = Vector3(-0.15, 0.88, 0)
+	e.add_child(ent_perna_esq)
+	_caixa_mesh(ent_perna_esq, Vector3(0, -0.4, 0), Vector3(0.24, 0.8, 0.28), calca)
+	_caixa_mesh(ent_perna_esq, Vector3(0, -0.84, 0.05), Vector3(0.26, 0.1, 0.4), Color("#111111"))
+	ent_perna_dir = Node3D.new()
+	ent_perna_dir.position = Vector3(0.15, 0.88, 0)
+	e.add_child(ent_perna_dir)
+	_caixa_mesh(ent_perna_dir, Vector3(0, -0.4, 0), Vector3(0.24, 0.8, 0.28), calca)
+	_caixa_mesh(ent_perna_dir, Vector3(0, -0.84, 0.05), Vector3(0.26, 0.1, 0.4), Color("#111111"))
+	_caixa_mesh(e, Vector3(0, 1.22, 0), Vector3(0.64, 0.7, 0.36), uniforme)
+	_caixa_mesh(e, Vector3(0, 1.3, 0.2), Vector3(0.5, 0.34, 0.03), Color.WHITE)
+	_rotulo(e, "ENTREGA\nRÁPIDA", Vector3(0, 1.3, 0.24), 34, COR_AZUL, false)
+	ent_braco_esq = Node3D.new()
+	ent_braco_esq.position = Vector3(-0.44, 1.5, 0)
+	e.add_child(ent_braco_esq)
+	_caixa_mesh(ent_braco_esq, Vector3(0, -0.3, 0), Vector3(0.22, 0.62, 0.26), uniforme)
+	_caixa_mesh(ent_braco_esq, Vector3(0, -0.68, 0), Vector3(0.2, 0.18, 0.24), pele)
+	ent_braco_dir = Node3D.new()
+	ent_braco_dir.position = Vector3(0.44, 1.5, 0)
+	e.add_child(ent_braco_dir)
+	_caixa_mesh(ent_braco_dir, Vector3(0, -0.3, 0), Vector3(0.22, 0.62, 0.26), uniforme)
+	_caixa_mesh(ent_braco_dir, Vector3(0, -0.68, 0), Vector3(0.2, 0.18, 0.24), pele)
+	# Prancheta com a nota fiscal na mão direita
+	_caixa_mesh(ent_braco_dir, Vector3(0, -0.72, 0.2), Vector3(0.36, 0.48, 0.04), Color("#8a6238"))
+	_caixa_mesh(ent_braco_dir, Vector3(0, -0.72, 0.24), Vector3(0.3, 0.42, 0.02), Color.WHITE)
+	_caixa_mesh(e, Vector3(0, 1.86, 0), Vector3(0.52, 0.52, 0.52), pele)
+	_caixa_mesh(e, Vector3(-0.12, 1.9, 0.27), Vector3(0.09, 0.12, 0.02), Color("#10222e"))
+	_caixa_mesh(e, Vector3(0.12, 1.9, 0.27), Vector3(0.09, 0.12, 0.02), Color("#10222e"))
+	_caixa_mesh(e, Vector3(0, 1.7, 0.27), Vector3(0.2, 0.05, 0.02), Color("#4a2c17"))
+	_caixa_mesh(e, Vector3(0, 2.16, 0), Vector3(0.58, 0.14, 0.58), COR_AZUL)
+	_caixa_mesh(e, Vector3(0, 2.08, 0.42), Vector3(0.5, 0.05, 0.3), COR_AZUL)
+	_rotulo(e, "Entregador", Vector3(0, 2.42, 0), 46, Color.WHITE)
+	_area_interativa(e, Vector3(0, 1.15, 0), Vector3(0.9, 2.1, 0.75), "entregador", "entregador")
+	rotulo_dialogo = _rotulo(self, "", Vector3(-1.15, 2.85, -2.3), 50, Color("#fff3b0"))
 
 
 func _montar_mesa_conferencia() -> void:
@@ -366,7 +538,7 @@ func _montar_zona_divergencia() -> void:
 	var z := Node3D.new()
 	z.position = Vector3(-3.1, 0, -0.4)
 	add_child(z)
-	_caixa_mesh(z, Vector3(0, 0.09, 0), Vector3(1.5, 0.18, 1.5), Color("#8a6238"))  # palete
+	_caixa_mesh(z, Vector3(0, 0.09, 0), Vector3(1.5, 0.18, 1.5), Color("#8a6238"), "Palete", "res://texturas/madeira.png")
 	_caixa_mesh(z, Vector3(0, 0.02, 0), Vector3(1.7, 0.04, 1.7), COR_VERMELHO)
 	_placa("DIVERGÊNCIAS", Vector3(-3.1, 2.2, -0.9), COR_VERMELHO)
 	_rotulo(z, "caixa errada ou\navariada vem pra cá", Vector3(0, 0.75, 0.85), 44, Color("#ffb3ab"))
@@ -408,6 +580,55 @@ func _montar_prateleiras() -> void:
 		prateleiras[produto["nome"]] = base.to_global(local)
 
 
+func _montar_menu_objetos() -> void:
+	# Menu interativo no mundo: objetos do estoque para apontar e clicar.
+	# Caixa grande JOGAR sobre palete
+	var jogar := Node3D.new()
+	jogar.position = Vector3(-1.55, 0, 0.55)
+	jogar.rotation_degrees = Vector3(0, 14, 0)
+	add_child(jogar)
+	_caixa_mesh(jogar, Vector3(0, 0.09, 0), Vector3(1.05, 0.18, 1.05), Color("#8a6238"), "PaleteMenu", "res://texturas/madeira.png")
+	_caixa_mesh(jogar, Vector3(0, 0.62, 0), Vector3(0.85, 0.85, 0.85), COR_PAPELAO, "CaixaJogar", "res://texturas/papelao.png")
+	_rotulo(jogar, "▶ JOGAR\nrecebimento", Vector3(0, 1.32, 0), 58, Color("#ffe082"))
+	_area_interativa(jogar, Vector3(0, 0.62, 0), Vector3(1.0, 1.1, 1.0), "botao", "comecar_normal")
+	# Prancheta APRESENTAÇÃO
+	var apres := Node3D.new()
+	apres.position = Vector3(-0.5, 0, 0.35)
+	apres.rotation_degrees = Vector3(0, 6, 0)
+	add_child(apres)
+	_caixa_mesh(apres, Vector3(0, 0.5, 0), Vector3(0.09, 1.0, 0.09), Color("#5a6b7a"))
+	_caixa_mesh(apres, Vector3(0, 1.22, 0), Vector3(0.62, 0.82, 0.05), Color("#8a6238"))
+	_caixa_mesh(apres, Vector3(0, 1.22, 0.04), Vector3(0.52, 0.72, 0.02), Color.WHITE)
+	_rotulo(apres, "🎓\nAPRESENTAÇÃO\nmissão curta", Vector3(0, 1.22, 0.09), 44, Color("#10222e"), false)
+	_area_interativa(apres, Vector3(0, 1.22, 0), Vector3(0.75, 0.95, 0.4), "botao", "comecar_apresentacao")
+	# Engrenagem OPÇÕES
+	var opc := Node3D.new()
+	opc.position = Vector3(0.55, 0, 0.35)
+	opc.rotation_degrees = Vector3(0, -6, 0)
+	add_child(opc)
+	_caixa_mesh(opc, Vector3(0, 0.5, 0), Vector3(0.09, 1.0, 0.09), Color("#5a6b7a"))
+	_cilindro(opc, Vector3(0, 1.25, 0), 0.34, 0.12, Color("#546e7a"), Vector3(90, 0, 0))
+	for i in range(8):
+		var ang := float(i) * PI / 4.0
+		_caixa_mesh(opc, Vector3(cos(ang) * 0.38, 1.25 + sin(ang) * 0.38, 0), Vector3(0.14, 0.14, 0.12), Color("#546e7a"))
+	_cilindro(opc, Vector3(0, 1.25, 0.02), 0.13, 0.14, COR_AMARELO, Vector3(90, 0, 0))
+	_rotulo(opc, "⚙ OPÇÕES", Vector3(0, 1.85, 0), 52, Color.WHITE)
+	_area_interativa(opc, Vector3(0, 1.25, 0), Vector3(0.95, 0.95, 0.45), "botao", "opcoes")
+	# TV/monitor PROJETAR
+	var tv := Node3D.new()
+	tv.position = Vector3(1.6, 0, 0.55)
+	tv.rotation_degrees = Vector3(0, -14, 0)
+	add_child(tv)
+	_caixa_mesh(tv, Vector3(0, 0.45, 0), Vector3(0.1, 0.9, 0.1), Color("#37474f"))
+	_caixa_mesh(tv, Vector3(0, 1.3, 0), Vector3(1.05, 0.68, 0.07), COR_PAINEL)
+	_rotulo(tv, "📺 PROJETAR\nNA SALA", Vector3(0, 1.3, 0.07), 48, Color("#ce93d8"), false)
+	_area_interativa(tv, Vector3(0, 1.3, 0), Vector3(1.15, 0.8, 0.45), "botao", "projetar")
+	# Placas dos setores da operação (clima do armazém)
+	_placa("DESPACHO", Vector3(-4.9, 2.5, 2.8), Color("#155e8a"))
+	_placa("SEPARAÇÃO", Vector3(4.9, 2.5, 3.4), Color("#2e7d32"))
+	_placa("ARMAZENAGEM", Vector3(0, 2.9, 5.0), Color("#6a4c00"))
+
+
 func _painel(pos: Vector3, largura: float, altura: float) -> Node3D:
 	var p := Node3D.new()
 	p.position = pos
@@ -419,8 +640,8 @@ func _painel(pos: Vector3, largura: float, altura: float) -> Node3D:
 func _montar_personagem() -> void:
 	# Técnico de logística em blocos, estilo pixelado/Minecraft (leve de propósito).
 	personagem = Node3D.new()
-	personagem.position = Vector3(1.85, 0, -1.15)
-	personagem.rotation_degrees = Vector3(0, -18, 0)
+	personagem.position = Vector3(2.75, 0, 0.9)
+	personagem.rotation_degrees = Vector3(0, -32, 0)
 	add_child(personagem)
 	var pele := Color("#c68863")
 	var colete := Color("#f2c230")
@@ -458,20 +679,30 @@ func _montar_personagem() -> void:
 	_rotulo(personagem, "Técnico de Logística", Vector3(0, 2.45, 0), 40, Color.WHITE)
 
 
+func _logo_no_painel(painel: Node3D, pos: Vector3, largura: float) -> void:
+	var plano := MeshInstance3D.new()
+	var quad := QuadMesh.new()
+	quad.size = Vector2(largura, largura / 2.0)
+	var m := _material_textura("res://texturas/logo.png")
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	quad.material = m
+	plano.mesh = quad
+	plano.position = pos
+	painel.add_child(plano)
+
+
 func _montar_paineis() -> void:
 	# Abertura / créditos
 	painel_abertura = _painel(Vector3(0, 1.62, -0.35), 2.5, 1.9)
-	_rotulo(painel_abertura, "ITAPLAYSE", Vector3(0, 0.72, 0.03), 96, Color("#ffe082"), false)
-	_rotulo(painel_abertura, "MINIGAME LOGÍSTICA", Vector3(0, 0.38, 0.03), 62, COR_TEXTO, false)
+	_logo_no_painel(painel_abertura, Vector3(0, 0.55, 0.03), 2.1)
 	_rotulo(painel_abertura, "Projeto feito para o Senac Itaperuna\nTécnico em Logística", Vector3(0, -0.02, 0.03), 44, Color("#bfe3ff"), false)
 	_rotulo(painel_abertura, "Ideia e liderança: David, aluno Senac\nProdução: Muse", Vector3(0, -0.42, 0.03), 38, Color("#9fd8c9"), false)
 	_botao(painel_abertura, "▶  ENTRAR", Vector3(0, -0.76, 0.06), "entrar", COR_VERDE, 1.15)
 
 	# Menu principal (fundo: a doca do mercado, com o técnico de logística)
 	painel_menu = _painel(Vector3(0, 1.62, -0.35), 2.5, 1.95)
-	_rotulo(painel_menu, "ITAPLAYSE", Vector3(0, 0.8, 0.03), 84, Color("#ffe082"), false)
-	_rotulo(painel_menu, "Minigame Logística — Senac Itaperuna", Vector3(0, 0.5, 0.03), 40, Color("#bfe3ff"), false)
-	_rotulo(painel_menu, "Receba a entrega, confira a nota fiscal\ne a mercadoria, lance no sistema\ne reabasteça a prateleira.", Vector3(0, 0.12, 0.03), 42, COR_TEXTO, false)
+	_logo_no_painel(painel_menu, Vector3(0, 0.68, 0.03), 1.9)
+	_rotulo(painel_menu, "O entregador chega, você confere a nota,\nautoriza o caminhão, confere caixa por\ncaixa, lança no sistema e guarda no estoque.", Vector3(0, 0.12, 0.03), 42, COR_TEXTO, false)
 	_botao(painel_menu, "▶  INICIAR JOGO", Vector3(-0.6, -0.42, 0.06), "comecar_normal", COR_VERDE, 1.1)
 	_botao(painel_menu, "🎓 APRESENTAÇÃO", Vector3(0.6, -0.42, 0.06), "comecar_apresentacao", COR_AZUL, 1.1)
 	_botao(painel_menu, "⚙  OPÇÕES", Vector3(-0.6, -0.78, 0.06), "opcoes", Color("#546e7a"), 1.1)
@@ -493,7 +724,7 @@ func _montar_paineis() -> void:
 	# Sobre / créditos
 	painel_sobre = _painel(Vector3(0, 1.62, -0.35), 2.6, 2.0)
 	_rotulo(painel_sobre, "ℹ SOBRE O JOGO", Vector3(0, 0.84, 0.03), 58, Color("#ffe082"), false)
-	_rotulo(painel_sobre, "Minijogo de recebimento de mercadorias:\nconferência de nota fiscal e mercadoria,\nseparação de divergências, lançamento\nno sistema e reposição de prateleira.\n\nLíder de projeto e autor da ideia:\nDavid, aluno Senac (Técnico em Logística)\nProjeto, design, programação, áudio\ne produção: Muse", Vector3(0, -0.05, 0.03), 40, COR_TEXTO, false)
+	_rotulo(painel_sobre, "Jogo 3D de recebimento de mercadorias:\nnota fiscal, autorização, conferência\ncaixa por caixa, lançamento e estoque.\n\nLíder de projeto e autor da ideia:\nDavid, aluno Senac (Técnico em Logística)\nProdução Muse — departamentos:\ndireção criativa, design/modelagem,\nambiente, programação, enredo,\náudio e testes. Arte 100% original.", Vector3(0, -0.05, 0.03), 40, COR_TEXTO, false)
 	_botao(painel_sobre, "↩ VOLTAR", Vector3(0, -0.84, 0.06), "voltar_menu", COR_VERDE, 1.1)
 	painel_sobre.visible = false
 
@@ -524,9 +755,13 @@ func _montar_paineis() -> void:
 	painel_nota.visible = false
 
 	# Terminal / lançamento
-	painel_terminal = _painel(Vector3(0, 1.62, -0.35), 2.0, 1.7)
-	rotulo_terminal = _rotulo(painel_terminal, "", Vector3(0, 0.2, 0.03), 46, COR_TEXTO, false)
-	_botao(painel_terminal, "⌨ LANÇAR NO SISTEMA", Vector3(0, -0.62, 0.06), "lancar", COR_TEAL, 1.45)
+	painel_terminal = _painel(Vector3(0, 1.62, -0.35), 2.1, 2.05)
+	rotulo_terminal = _rotulo(painel_terminal, "", Vector3(0, 0.78, 0.03), 44, COR_TEXTO, false)
+	for i in range(PRODUTOS_OK.size()):
+		var b := _botao(painel_terminal, "⌨ LANÇAR: " + str(PRODUTOS_OK[i]["nome"]), Vector3(0, 0.42 - float(i) * 0.3, 0.06), "lancar_" + str(i), COR_TEAL, 1.55)
+		botoes_lancamento[i] = b
+	botao_confirmar = _botao(painel_terminal, "✓ CONFIRMAR VERIFICAÇÃO", Vector3(0, -0.82, 0.06), "confirmar_lancamento", COR_VERDE, 1.65)
+	botao_confirmar.visible = false
 	painel_terminal.visible = false
 
 	# Tela final
@@ -581,18 +816,25 @@ func _criar_caixas() -> void:
 		var fileira := i / 4
 		var pos := Vector3(-1.65 + float(coluna) * 0.72, 0.28, -2.35 + float(fileira) * 0.72)
 		var no := Node3D.new()
-		no.position = pos
+		no.position = Vector3(-2.9, 1.0, -8.6)
+		no.visible = false
 		add_child(no)
 		var cor_produto: Color = produto["cor"]
-		_caixa_mesh(no, Vector3.ZERO, Vector3(0.55, 0.55, 0.55), COR_PAPELAO)
+		_caixa_mesh(no, Vector3.ZERO, Vector3(0.55, 0.55, 0.55), COR_PAPELAO, "CaixaProduto", "res://texturas/papelao.png")
 		_caixa_mesh(no, Vector3(0, 0.285, 0), Vector3(0.57, 0.03, 0.16), Color("#8a6238"))  # fita
 		_caixa_mesh(no, Vector3(0, 0, 0.285), Vector3(0.44, 0.3, 0.02), cor_produto)      # etiqueta colorida
 		_rotulo(no, produto["nome"], Vector3(0, 0.02, 0.34), 44, Color("#10222e"))
+		if "amassado" in str(produto["nome"]):
+			# Avaria visível: caixa torta, mancha de vazamento e fita vermelha
+			no.rotation_degrees = Vector3(0, 12, 9)
+			_caixa_mesh(no, Vector3(0.1, -0.18, 0.29), Vector3(0.34, 0.26, 0.02), Color("#3d5a73"))
+			_caixa_mesh(no, Vector3(0, 0.1, 0.3), Vector3(0.6, 0.07, 0.02), COR_VERMELHO)
+			_rotulo(no, "⚠ VAZANDO", Vector3(0, -0.34, 0.34), 40, COR_VERMELHO)
 		var area := _area_interativa(no, Vector3.ZERO, Vector3(0.68, 0.68, 0.68), "caixa", str(i))
 		caixas.append({
 			"no": no, "area": area, "nome": produto["nome"],
 			"divergente": item["divergente"], "motivo": item["motivo"],
-			"estado": "doca", "inspecionada": false, "velocidade_y": 0.0,
+			"estado": "caminhao", "inspecionada": false, "velocidade_y": 0.0, "pos_fila": pos,
 		})
 
 
@@ -625,7 +867,7 @@ func _mostrar_menu() -> void:
 	etapa = 0
 	_esconder_paineis()
 	painel_menu.visible = true
-	_objetivo("Bem-vindo! Escolha como quer jogar.", "Apresentação é o modo curto, ideal para mostrar em sala.")
+	_objetivo("Bem-vindo ao centro de distribuição!", "Aponte para a CAIXA para jogar, ou use os botões do painel.")
 
 
 func _texto_opcoes() -> String:
@@ -672,8 +914,8 @@ func _alternar_passthrough() -> void:
 
 const TUTORIAL_PAGINAS := [
 	"1) CONTROLES\nAponte com o controle e aperte\no GATILHO para clicar e pegar caixas.\nAndar: analógico esquerdo.\nTeleporte: botão A. Giro: analógico direito.\nSentado/em pé: botão B.",
-	"2) O TRABALHO\nFale com o entregador, confira a\nNOTA FISCAL na mesa e compare\ncom as caixas que chegaram.",
-	"3) DIVERGÊNCIAS\nCaixa certa vai para a MESA.\nCaixa errada ou avariada vai para\no palete vermelho DIVERGÊNCIAS.\nDepois lance no SISTEMA e guarde\ncada caixa no vão da prateleira.",
+	"2) A CHEGADA\nO entregador vem andando até você\ne entrega a NOTA FISCAL. Confira a nota\ne aperte a ALAVANCA da portaria para\nautorizar o caminhão entrar na doca.",
+	"3) CONFERÊNCIA E ESTOQUE\nConfira caixa por caixa: certa vai para\na MESA; errada ou avariada, para o\npalete vermelho DIVERGÊNCIAS. Depois\nlance cada item no SISTEMA e guarde\ncada caixa no vão da prateleira.",
 ]
 
 
@@ -692,12 +934,81 @@ func _iniciar_jogo(apresentacao: bool) -> void:
 	erros = 0
 	acertos = 0
 	tempo_inicio = Time.get_ticks_msec() / 1000.0
-	painel_menu.visible = false
-	painel_final.visible = false
+	_esconder_paineis()
 	_criar_caixas()
+	lancados.clear()
+	for i in botoes_lancamento:
+		(botoes_lancamento[i] as Node3D).visible = true
+	botao_confirmar.visible = false
+	# Cena inicial: caminhão na rua, cancela fechada, entregador vindo a pé
+	caminhao.position = Vector3(-2.9, 0, -10.6)
+	cancela.rotation = Vector3.ZERO
+	alavanca.rotation_degrees = Vector3(0, 0, 38)
+	entregador.position = Vector3(-1.7, 0, -7.1)
+	entregador.rotation = Vector3.ZERO
+	rotulo_dialogo.text = ""
 	etapa = 1
-	_objetivo("Etapa 1 de 5 — Fale com o entregador.", "Aponte para o entregador e aperte o gatilho.")
+	animando = true
+	caminhando = true
+	_objetivo("Etapa 1 de 6 — O entregador está chegando...", "Ele vem andando do caminhão até você.")
 	_tocar("clique")
+	var tw := create_tween()
+	tw.tween_property(entregador, "position", Vector3(-1.15, 0, -2.55), 3.4)
+	tw.tween_callback(_entregador_chegou)
+
+
+func _entregador_chegou() -> void:
+	caminhando = false
+	animando = false
+	if etapa == 1:
+		_objetivo("Etapa 1 de 6 — Fale com o entregador.", "Aponte para o entregador e aperte o gatilho.")
+		_tocar("bip", -10.0)
+
+
+func _autorizar_caminhao() -> void:
+	etapa = 8
+	animando = true
+	_pontuar(80, true)
+	_objetivo("Etapa 3 de 6 — Caminhão autorizado! 🚚", "Cancela abrindo... o caminhão entra de ré na doca.")
+	_tocar("acerto")
+	var tw := create_tween()
+	tw.tween_property(alavanca, "rotation_degrees:z", -38.0, 0.45)
+	tw.parallel().tween_property(cancela, "rotation_degrees:z", 78.0, 1.4)
+	tw.tween_callback(func() -> void: caminhao_andando = true)
+	tw.tween_property(caminhao, "position:z", -4.6, 4.6)
+	for i in range(5):
+		tw.parallel().tween_callback(func() -> void: _tocar("bip", -8.0)).set_delay(float(i) * 0.9)
+	tw.tween_callback(_descarregar)
+
+
+func _descarregar() -> void:
+	caminhao_andando = false
+	_objetivo("Etapa 4 de 6 — Descarregando a mercadoria...", "As caixas saem do baú para a área de conferência.")
+	# Entregador vai para o lado do baú acompanhar a descarga
+	caminhando = true
+	var tw_e := create_tween()
+	tw_e.tween_property(entregador, "position", Vector3(-0.55, 0, -3.35), 1.6)
+	tw_e.tween_callback(func() -> void: caminhando = false)
+	var tw := create_tween()
+	for c in caixas:
+		var no: Node3D = c["no"]
+		var destino: Vector3 = c["pos_fila"]
+		tw.tween_callback(func() -> void:
+			no.visible = true
+			no.global_position = Vector3(-2.9, 1.05, -3.1)
+			_tocar("caixa", -10.0))
+		tw.tween_property(no, "global_position", destino, 0.65)
+		tw.tween_interval(0.1)
+	tw.tween_callback(_descarga_pronta)
+
+
+func _descarga_pronta() -> void:
+	animando = false
+	for c in caixas:
+		c["estado"] = "doca"
+	etapa = 3
+	_objetivo("Etapa 4 de 6 — Confira a mercadoria caixa por caixa.", "Pegue cada caixa com o gatilho: certa vai para a MESA, errada/avariada vai para DIVERGÊNCIAS.")
+	_tocar("instrucao_conferir")
 
 
 func _texto_nota() -> String:
@@ -714,15 +1025,22 @@ func _ao_clicar(tipo: String, id: String, mao: XRController3D) -> void:
 		"botao":
 			_ao_clicar_botao(id)
 		"entregador":
-			if etapa == 1:
-				rotulo_dialogo.text = "Entregador: “Bom dia! Chegou a entrega.\nConfere a nota fiscal, por favor.”"
+			if etapa == 1 and not animando:
+				rotulo_dialogo.text = "Entregador: “Bom dia! Chegou a entrega.\nAqui está a nota fiscal, confere aí.”"
 				_tocar("entregador_chegada")
 				_pontuar(50, true)
 				etapa = 2
-				_objetivo("Etapa 2 de 5 — Confira a nota fiscal na mesa.", "Aponte para a prancheta NOTA FISCAL e aperte o gatilho.")
+				rotulo_nota.text = _texto_nota()
+				painel_nota.visible = true
+				_objetivo("Etapa 2 de 6 — Confira a nota fiscal.", "Leia os itens da nota e aperte CONFERI A NOTA.")
 			else:
 				rotulo_dialogo.text = "Entregador: “Qualquer divergência,\nsepara ali no palete vermelho.”"
 				_tocar("entregador_divergencia")
+		"autorizar":
+			if etapa == 7 and not animando:
+				_autorizar_caminhao()
+			elif etapa < 7:
+				_objetivo(rotulo_objetivo.text, "Primeiro fale com o entregador e confira a nota.")
 		"nota":
 			if etapa == 2 or etapa == 3:
 				rotulo_nota.text = _texto_nota()
@@ -733,7 +1051,10 @@ func _ao_clicar(tipo: String, id: String, mao: XRController3D) -> void:
 		"terminal":
 			if etapa == 4:
 				var qtd_ok := 3 if modo_apresentacao else 5
-				rotulo_terminal.text = "LANÇAMENTO DE ENTRADA\n———————————————\nNota fiscal nº 1042\nCaixas conferidas: %d\nDivergências separadas: %d\n\nPronto para lançar no estoque." % [qtd_ok, (1 if modo_apresentacao else 2)]
+				rotulo_terminal.text = "SISTEMA DO MERCADO — LANÇAMENTO\nNota fiscal nº 1042 • lance item por item"
+				for i in botoes_lancamento:
+					(botoes_lancamento[i] as Node3D).visible = int(i) < qtd_ok and not lancados.has(int(i))
+				botao_confirmar.visible = lancados.size() >= qtd_ok
 				painel_terminal.visible = true
 				_tocar("clique")
 			elif etapa < 4 and etapa > 0:
@@ -743,6 +1064,20 @@ func _ao_clicar(tipo: String, id: String, mao: XRController3D) -> void:
 
 
 func _ao_clicar_botao(id: String) -> void:
+	if etapa != 0 and id in ["comecar_normal", "comecar_apresentacao", "opcoes", "sobre", "projetar", "entrar"]:
+		return
+	if id.begins_with("lancar_") and etapa == 4:
+		var i := int(id.trim_prefix("lancar_"))
+		if not lancados.has(i):
+			lancados[i] = true
+			(botoes_lancamento[i] as Node3D).visible = false
+			_tocar("bip")
+			_pontuar(30, true)
+			var qtd_ok := 3 if modo_apresentacao else 5
+			if lancados.size() >= qtd_ok:
+				botao_confirmar.visible = true
+				rotulo_terminal.text = "Todos os itens lançados! ✓\nConfirme a verificação para liberar o estoque."
+		return
 	match id:
 		"entrar":
 			_tocar("clique")
@@ -805,16 +1140,16 @@ func _ao_clicar_botao(id: String) -> void:
 			painel_nota.visible = false
 			if etapa == 2:
 				_pontuar(100, true)
-				etapa = 3
-				_objetivo("Etapa 3 de 5 — Confira a mercadoria.", "Pegue cada caixa com o gatilho: certa vai para a MESA, errada/avariada vai para DIVERGÊNCIAS.")
-				_tocar("instrucao_conferir")
-		"lancar":
+				etapa = 7
+				_objetivo("Etapa 3 de 6 — Autorize a entrada do caminhão.", "Vá até o poste AUTORIZAR ENTRADA, perto da portaria, e aperte o gatilho nele.")
+				_tocar("bip")
+		"confirmar_lancamento":
 			painel_terminal.visible = false
 			if etapa == 4:
 				_tocar("bip")
 				_pontuar(150, true)
 				etapa = 5
-				_objetivo("Etapa 5 de 5 — Guarde e reabasteça a prateleira.", "Pegue as caixas da mesa e coloque cada uma no vão com o nome do produto.")
+				_objetivo("Etapa 6 de 6 — Guarde no estoque e reabasteça.", "Pegue as caixas da mesa e coloque cada uma no vão com o nome do produto.")
 				_tocar("instrucao_guardar")
 		"reiniciar":
 			_mostrar_menu()
@@ -864,7 +1199,7 @@ func _soltar_caixa() -> void:
 				c["estado"] = "conferencia_ok"
 				_encaixar_na_mesa(c)
 				_pontuar(100, true)
-				_objetivo("Etapa 3 de 5 — Caixa certa na mesa! ✓", _restantes_texto())
+				_objetivo("Etapa 4 de 6 — Caixa certa na mesa! ✓", _restantes_texto())
 			else:
 				c["estado"] = "doca"
 				_pontuar(-50, false)
@@ -874,7 +1209,7 @@ func _soltar_caixa() -> void:
 				c["estado"] = "divergencia_ok"
 				_encaixar_divergencia(c)
 				_pontuar(150, true)
-				_objetivo("Etapa 3 de 5 — Divergência separada! ✓", _restantes_texto())
+				_objetivo("Etapa 4 de 6 — Divergência separada! ✓", _restantes_texto())
 			else:
 				c["estado"] = "doca"
 				_pontuar(-50, false)
@@ -895,7 +1230,7 @@ func _soltar_caixa() -> void:
 		else:
 			c["estado"] = "conferencia_ok"
 			c["velocidade_y"] = 0.0
-			_objetivo("Etapa 5 de 5 — Quase!", "Solte a caixa bem em frente ao vão com o nome “" + str(c["nome"]) + "”.")
+			_objetivo("Etapa 6 de 6 — Quase!", "Solte a caixa bem em frente ao vão com o nome “" + str(c["nome"]) + "”.")
 	else:
 		c["estado"] = "doca"
 		c["velocidade_y"] = 0.0
@@ -945,7 +1280,8 @@ func _verificar_fim_conferencia() -> void:
 		if c["estado"] == "doca" or c["estado"] == "segurada":
 			return
 	etapa = 4
-	_objetivo("Etapa 4 de 5 — Faça o lançamento no sistema.", "Aponte para a tela SISTEMA DO MERCADO e aperte o gatilho.")
+	rotulo_dialogo.text = "Entregador: “Verificação feita!\nAgora lança aí no sistema.”"
+	_objetivo("Etapa 5 de 6 — Confirme e lance no sistema.", "Aponte para a tela SISTEMA DO MERCADO e lance item por item.")
 	_tocar("instrucao_lancar")
 
 
@@ -958,7 +1294,7 @@ func _verificar_fim_jogo() -> void:
 			for o in caixas:
 				if not o["divergente"] and o["estado"] != "prateleira":
 					faltam += 1
-			_objetivo("Etapa 5 de 5 — Caixa na prateleira! ✓", "Faltam %d caixa(s)." % faltam)
+			_objetivo("Etapa 6 de 6 — Caixa na prateleira! ✓", "Faltam %d caixa(s)." % faltam)
 			return
 	etapa = 6
 	var segundos := int(Time.get_ticks_msec() / 1000.0 - tempo_inicio)
@@ -976,6 +1312,7 @@ func _verificar_fim_jogo() -> void:
 func _ao_apertar_botao(acao: String, mao: XRController3D) -> void:
 	match acao:
 		"trigger_click", "grip_click":
+			_fechar_mao(mao, true)
 			var alvo := _mirar(mao)
 			if alvo:
 				_ao_clicar(str(alvo.get_meta("tipo")), str(alvo.get_meta("id")), mao)
@@ -992,8 +1329,10 @@ func _ao_apertar_botao(acao: String, mao: XRController3D) -> void:
 
 
 func _ao_soltar_botao(acao: String, mao: XRController3D) -> void:
-	if (acao == "trigger_click" or acao == "grip_click") and mao == mao_segurando:
-		_soltar_caixa()
+	if acao == "trigger_click" or acao == "grip_click":
+		_fechar_mao(mao, false)
+		if mao == mao_segurando:
+			_soltar_caixa()
 
 
 func _mirar(mao: XRController3D) -> Area3D:
@@ -1144,6 +1483,21 @@ func _process(delta: float) -> void:
 			braco_esq.rotation_degrees.x = 14.0 * sin(tempo_anim * 2.0)
 		if braco_dir:
 			braco_dir.rotation_degrees.x = -14.0 * sin(tempo_anim * 2.0)
+	if caminhando and entregador:
+		var balanco := sin(tempo_anim * 7.0) * 26.0
+		ent_perna_esq.rotation_degrees.x = balanco
+		ent_perna_dir.rotation_degrees.x = -balanco
+		ent_braco_esq.rotation_degrees.x = -balanco * 0.7
+		ent_braco_dir.rotation_degrees.x = balanco * 0.35
+		entregador.position.y = absf(sin(tempo_anim * 7.0)) * 0.045
+	elif entregador:
+		ent_perna_esq.rotation_degrees.x = lerpf(ent_perna_esq.rotation_degrees.x, 0.0, delta * 8.0)
+		ent_perna_dir.rotation_degrees.x = lerpf(ent_perna_dir.rotation_degrees.x, 0.0, delta * 8.0)
+		ent_braco_esq.rotation_degrees.x = sin(tempo_anim * 1.8) * 5.0
+		entregador.position.y = 0.0
+	if caminhao_andando:
+		for roda in rodas:
+			(roda as MeshInstance3D).rotate_x(delta * 2.4)
 	giro_cooldown = maxf(0.0, giro_cooldown - delta)
 	_mover_jogador(delta)
 	_atualizar_raios()

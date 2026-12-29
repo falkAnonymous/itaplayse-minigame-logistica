@@ -5,12 +5,19 @@
 > do Senac Itaperuna (Técnico em Logística).
 
 Projeto feito para o **Senac Itaperuna — Técnico em Logística**.
-Ideia e liderança: **David Martins Santos, aluno Senac**. Projeto, design,
-programação, áudio e produção: **Muse**.
+Ideia e liderança: **David Martins Santos, aluno Senac**. Produção:
+**Muse e suas equipes/departamentos** (direção criativa, design visual,
+modelagem do ambiente, programação, enredo, áudio e testes — ver
+`design/EQUIPE_E_ASSETS.md`).
 
-Minijogo completo em português brasileiro: receber a entrega, falar com o
-entregador, conferir a nota fiscal, conferir a mercadoria separando
-divergências, lançar no sistema e reabastecer a prateleira.
+**Versão 2.0 (28/12/2026) — jogo 3D imersivo, arte 100% original** (nenhum
+asset comprado ou copiado; ver `design/EQUIPE_E_ASSETS.md`). O entregador
+chega andando e entrega a nota fiscal; você confere a nota, autoriza a
+entrada na portaria, a cancela abre e o caminhão entra de ré na doca com
+sinal sonoro; as caixas são descarregadas e você confere caixa por caixa
+(certa na mesa, divergência/avaria no palete vermelho), lança item por
+item no sistema, confirma a verificação e guarda cada caixa no vão certo
+da prateleira. A v1 ficou guardada em `ItaplayseMinigameLogistica-v1.apk`.
 
 O APK é compartilhável: pode enviar para outras pessoas com Quest e para o
 professor repassar aos alunos. Não há dados pessoais dentro do jogo.
@@ -28,8 +35,8 @@ Pré-requisito: modo desenvolvedor habilitado no headset.
 ## Telas e modos
 
 - **Abertura** com créditos do projeto (Senac Itaperuna).
-- **Menu principal** na doca do mercado, com o técnico de logística
-  pixelado animado ao fundo.
+- **Menu principal interativo** na doca do mercado, com objetos do
+  cenário e suas **mãozinhas de funcionário** (luvas) nos controles.
 - **Iniciar jogo:** missão completa — 5 caixas certas e 2 divergências
   (sabão que não consta na nota e leite amassado/avariado).
 - **Apresentação:** missão curta — 3 caixas certas e 1 divergência.
@@ -54,11 +61,14 @@ Pré-requisito: modo desenvolvedor habilitado no headset.
 
 ## Fluxo da missão
 
-1. Fale com o entregador (gatilho nele).
-2. Confira a nota fiscal na prancheta da mesa.
-3. Confira as caixas: certa → mesa de conferência;
-   errada/avariada → palete vermelho de divergências.
-4. Faça o lançamento no terminal do sistema.
+1. O entregador chega andando e entrega a nota fiscal; confira a nota
+   na prancheta da mesa.
+2. Autorize a entrada na portaria: a cancela abre e o caminhão entra
+   de ré na doca, com sinal sonoro.
+3. As caixas são descarregadas; confira caixa por caixa: certa → mesa
+   de conferência; errada/avariada (divergência) → palete vermelho.
+4. Faça o lançamento item por item no terminal do sistema e confirme
+   a verificação.
 5. Guarde cada caixa no vão da prateleira com o nome do produto.
 
 No fim aparece a pontuação, o resumo do que foi conferido e o botão
@@ -118,11 +128,39 @@ vídeo fluido de 60 fps; depende de Quest e PC estarem na mesma rede local
 o hotspot do celular resolve). O recurso só captura imagem quando há
 espectador conectado, para proteger o desempenho do jogo.
 
+## Créditos
+
+Produção organizada como estúdio, com equipes por departamento (detalhes do
+que cada uma fez na v2 em `design/EQUIPE_E_ASSETS.md`):
+
+- **Ideia e liderança:** David Martins Santos, aluno do Senac Itaperuna
+  (Técnico em Logística).
+- **Referência / direção criativa:** consistência da identidade Itaplayse,
+  orientando todas as equipes.
+- **Design visual (PNGs/texturas/modelagem):** arte, texturas e logo 100%
+  originais gerados pela equipe; mãos de funcionário com luva e menu
+  interativo com objetos do cenário.
+- **Modelagem do ambiente:** cena 3D da doca/estoque em escala real,
+  montada pela equipe — nenhum modelo externo.
+- **Programação:** missão imersiva completa (entregador, cancela, caminhão
+  de ré, descarga, conferência caixa por caixa, lançamento item a item e
+  estoque) em Godot/OpenXR.
+- **Enredo/história:** o turno de recebimento de mercadoria, com
+  divergências como no trabalho real, textos em pt-BR.
+- **Trilha sonora/som/áudio:** dublagem e efeitos em pt-BR gerados pela
+  equipe.
+- **Equipe de teste:** testes na VM (capturas e fluxo simulado até a
+  conferência) e o retorno do David jogando no Quest, com vídeo — a v2
+  ainda aguarda esse teste no headset real.
+
+Nenhum asset externo foi comprado ou baixado nesta v2.
+
 ## Sobre este repositório
 
 Este repositório guarda o código-fonte e a documentação do projeto
 (scripts GDScript, cena, configuração do Godot e textos de design,
 programação, áudio e fluxo). Arquivos binários — o APK instalável, os
-áudios `.ogg`, o ícone `.png` e as bibliotecas do plugin OpenXR — não
-estão versionados aqui; o APK pronto para instalar no Quest pode ser
-distribuído separadamente (por exemplo, como Release do GitHub).
+áudios `.ogg`, as imagens `.png` (ícone, logo e texturas) e as
+bibliotecas do plugin OpenXR — não estão versionados aqui; o APK
+pronto para instalar no Quest vai como **Release manual** do GitHub
+(ou distribuído separadamente).
