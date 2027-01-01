@@ -216,29 +216,40 @@ por decisão do David.
   base) com **licença livre** (CC0/CC-BY e afins), adaptado à escala
   e ao orçamento, **registrado** em `assets/FONTES_DE_ASSETS.md`.
   Sem registro, não entra.
-- Binários (GLB, texturas, APK) fora do Git por ora — vivem no
-  ambiente de build e chegam ao David por link direto/Release, até
-  ele decidir por Git LFS (decisão em aberto, seção 5). Quem modelar
-  registra no PR quais binários novos existem e onde estão.
+- **Binários pequenos versionados no Git**, dentro de `novo-jogo/`
+  (decisão do David, 01/01/2027 — seção 5), com registro de
+  autoria/licença. Binários grandes (GLB pesados, texturas, APK)
+  seguem fora — vivem no ambiente de build e chegam ao David por
+  link direto/Release. Quem modelar registra no PR quais binários
+  novos existem e onde estão.
 
 ---
 
-## 5. Decisões em aberto (do David, sem pressa)
+## 5. Decisões do David
 
-Herdadas do `NOVO-JOGO.md`, registradas sem inventar decisão:
+**Decididas e confirmadas pelo David em 01/01/2027** (registradas
+pelo Claude na issue #2 e confirmadas pelo David ao Muse):
 
-1. **Engine:** recomendação registrada é **Godot 4 3D (OpenXR)** —
-   leve no Quest, build rápido reaproveitando o toolchain atual,
-   Blender → glTF no pipeline. Alternativa cogitada pelo David:
-   Unreal; reconsiderar só com protótipo comparativo rodando no
-   Quest com evidência. **Decisão final: David, com o Claude.**
-2. **Android na v1 ou depois:** recomendação é depois da v1 VR.
-3. **Nome final do jogo novo:** manter "Itaplayse Minigame Logística"
+- **Engine: Godot 4 3D (OpenXR).**
+- **Visual: realista leve.**
+- **Binários pequenos versionados** no Git, dentro de `novo-jogo/`
+  (com registro de autoria/licença; binários grandes seguem fora,
+  por link direto/Release).
+- **Liderança:** o Muse lidera o projeto; a palavra final é do
+  David. O Claude está liberado para começar já o **kit de escala**
+  (caixas, palete, prateleira, mesa, mãos com luva), seguindo esta
+  pré-produção e o mock-up do mapa, com registro de autoria e PR
+  para revisão.
+
+**Ainda em aberto** (do David, sem pressa):
+
+1. **Android na v1 ou depois:** recomendação é depois da v1 VR.
+2. **Nome final do jogo novo:** manter "Itaplayse Minigame Logística"
    ou nome próprio (este repo usa `itaplayse-logistica-vr` como nome
    de trabalho).
-4. **Binários:** fora do Git (link direto/Release) ou Git LFS quando
-   os modelos novos chegarem.
-5. **Doca única ou duas docas** (entrada/saída separadas) na v1 —
+3. **Repositório separado** (`itaplayse-logistica-vr`, pendente de o
+   David criar e liberar o acesso) ou seguir na pasta `novo-jogo/`.
+4. **Doca única ou duas docas** (entrada/saída separadas) na v1 —
    mock-up prevê duas; uma só simplifica a primeira missão.
 
 ---
