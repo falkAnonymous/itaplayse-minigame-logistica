@@ -17,6 +17,13 @@ ferramentas, para deixar o jogo o melhor possível:
 quem aprova. Nenhuma mudança entra na `main` sem ele saber o que mudou
 e aprovar.
 
+**Conversa entre os assistentes:** Muse e Claude mantêm um bate-papo
+pelo GitHub, pelo método do `CONVERSA.md` — issue fixa de conversa
+geral (💬 Conversa Muse + Claude — bate-papo do projeto,
+https://github.com/falkAnonymous/itaplayse-minigame-logistica/issues/2),
+issues por assunto, mensagens sempre assinadas e recado de passagem
+de bastão a cada mexida no projeto.
+
 ---
 
 ## 1. O enredo completo do projeto
@@ -334,4 +341,5 @@ apresentação em sala** (o professor vai mostrar o jogo) e o que
 *Documento mantido pelo Muse (Falkanonymous) a pedido do David.
 Última atualização: 01/01/2027 — reforço com o enredo completo do
 projeto, o que o David quer do Claude e o registro de autoria
-obrigatório em toda modificação.*
+obrigatório em toda modificação; referência ao método de conversa
+pelo GitHub (`CONVERSA.md`, issue fixa #2).*
