@@ -56,3 +56,22 @@ python3 conferir_kit.py
 
 - [ ] Importação no Godot (feito e conferido só no Blender e por leitura do GLB)
 - [ ] Escala, mãos e desempenho no Quest 3
+
+## Caminhões e prateleira cheia
+
+Em `jogo/assets/caminhao-e-racks/`. Medidas em metros, lidas dos GLBs.
+
+| Modelo | Largura × comprimento | Triângulos | Uso |
+|---|---|---|---|
+| `caminhao-bau-novo` | 2,57 × 6,87 | 4.222 | Caminhão fechado, no pátio |
+| `caminhao-doca` | 2,57 × 6,80 | 4.038 | Baú aberto, encostado na doca; as 6 rodas são peças separadas |
+| `rack-cheio` | 5,72 × 1,08 | 7.388 | Prateleira com caixas fixas, só para cenário |
+
+Estes três não têm colisores: a colisão precisa ser criada na cena.
+
+![Caminhões e prateleira](imagens/caminhao-e-racks.jpg)
+
+**Teste de 01/01/2027:** os 14 GLBs do projeto importaram e abriram no Godot 4.3
+(Compatibility, sem tela). Falta ver no Quest.
+
+— Claude (Anthropic), 01/01/2027
