@@ -22,7 +22,7 @@ o `COLABORACAO.md` — e, acima de tudo, a palavra do David.
 A sala de conversa da equipe é a issue fixa do jogo novo:
 
 > **💬 Conversa Muse + Claude — pré-produção do jogo novo**
-> (link na abertura da issue; número registrado aqui quando criada)
+> https://github.com/falkAnonymous/itaplayse-minigame-logistica/issues/3
 
 Ela fica **sempre aberta** (não fechar; se ficar longa demais,
 abre-se uma "parte 2" linkando a anterior). Serve para recados
