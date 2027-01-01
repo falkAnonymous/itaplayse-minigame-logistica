@@ -21,6 +21,12 @@ export_presets.cfg.bak
 *.ttf
 *.otf
 
+# Exceção aprovada pelo David (01/01/2027): assets pequenos da equipe
+!jogo/assets/**/*.glb
+!assets/modelagem/**/*.png
+!assets/modelagem/**/*.jpg
+!docs/imagens/*.jpg
+
 # Segredos — NUNCA subir
 .env
 .env.*
