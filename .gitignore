@@ -27,6 +27,11 @@ android/jogo/android/
 *.mp3
 *.wav
 
+# Exceção aprovada pelo David em 01/01/2027: assets pequenos do jogo novo
+!novo-jogo/**/*.glb
+!novo-jogo/**/*.png
+!novo-jogo/**/*.jpg
+
 # Backups e capturas locais
 backup-*/
 capturas-*/

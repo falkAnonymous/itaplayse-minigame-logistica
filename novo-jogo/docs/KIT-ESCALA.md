@@ -1,0 +1,57 @@
+# Kit de escala — Fase 1
+
+Modelado por Claude (Anthropic), a pedido do David, em 01/01/2027.
+Serve para conferir no Quest se mão, caixa e prateleira parecem do tamanho certo **antes** de modelar o resto.
+
+![Kit](imagens/kit-escala.jpg)
+
+## Arquivos
+
+Ficam em `novo-jogo/projeto/assets/kit-escala/`. 1 unidade = 1 metro, origem na base, frente para +Z.
+
+| Arquivo | Medida (larg. × alt. × prof.) | Triângulos | Massa sugerida |
+|---|---|---:|---:|
+| `caixa-pequena.glb` | 0,30 × 0,25 × 0,30 m | 172 | 4 kg |
+| `caixa-media.glb` | 0,40 × 0,40 × 0,40 m | 172 | 8 kg |
+| `caixa-grande.glb` | 0,60 × 0,40 × 0,40 m | 172 | 12 kg |
+| `caixa-avariada.glb` | 0,40 × 0,40 × 0,40 m | 1.516 | 8 kg |
+| `palete.glb` | 1,20 × 0,144 × 1,00 m | 968 | 25 kg |
+| `mesa-conferencia.glb` | 1,80 × 0,90 × 0,80 m | 500 | fixa |
+| `prateleira-inicio.glb` | vão de 2,70 m, 3,00 m de altura | 1.590 | fixa |
+| `prateleira-continuacao.glb` | encaixa a cada 2,79 m em X | 1.326 | fixa |
+| `mao-direita.glb`, `mao-esquerda.glb` | 0,19 m do punho à ponta | cerca de 5.400 cada | — |
+
+As massas são ponto de partida para o jogo, não o peso real dos produtos.
+
+## Colisão
+
+- **Mesa e prateleiras:** o arquivo já traz blocos com o sufixo `-convcolonly`, que o Godot transforma em corpo estático invisível ao importar.
+- **Caixas e palete:** usar `RigidBody3D` com um `BoxShape3D` da medida da tabela, com o centro na metade da altura. Não usar a malha visual como colisor.
+
+## Mãos
+
+![Palma](imagens/maos-palma.jpg)
+
+- Origem no punho, dedos para -Z e palma para -Y.
+- 16 ossos e 4 animações curtas: `aberta`, `pegar`, `fechar` e `apontar`. Cada uma parte da mão relaxada.
+- Para acompanhar o gatilho, controlar a posição da animação pelo valor analógico (0 a 1), em vez de só tocar.
+- A mão precisa de um ajuste de rotação em relação ao controle. Esse valor **só se acerta no headset**.
+
+## Trocar etiquetas
+
+O material `Etiqueta` aceita as imagens `etiqueta_*.png`, e os materiais `Endereco1`, `Endereco2` e `Endereco3`, as `endereco_*.png`. Elas estão em `novo-jogo/modelagem/kit-escala/texturas/`.
+
+## Gerar de novo
+
+```bash
+cd novo-jogo/modelagem/kit-escala
+python3 gerar_texturas.py
+blender -b -P gerar_kit.py
+blender -b -P gerar_maos.py
+python3 conferir_kit.py
+```
+
+## Falta validar
+
+- [ ] Importação no Godot (feito e conferido só no Blender e por leitura do GLB)
+- [ ] Escala, mãos e desempenho no Quest 3

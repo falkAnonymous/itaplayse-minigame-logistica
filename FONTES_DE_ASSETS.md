@@ -25,3 +25,8 @@ fonte/URL e licença (preferência CC0/livre).
 ## Atualização 29/12/2026 (v3.0)
 - 30 modelos Hyper3D Rodin gerados e otimizados (ver `assets-hyper3d/MANIFESTO.md`): mãos, entregador, funcionário, pochete, caixa de ferramentas, estilete, caneta, prancheta/nota, leitor, fita, caminhão, empilhadeira, transpalete, carrinho, esteira, palete, 3 caixas, prateleira, terminal, cancela, cone, engradado, extintor, escada, filme stretch, impressora de etiquetas, mesa de conferência, grade de doca. Custo: 15 créditos (saldo 40).
 - Otimização própria: decimação (gltfpack sem quantização KHR), texturas reduzidas, mãos separadas esquerda/direita. Nenhum asset externo da comunidade foi usado.
+
+## Atualização 01/01/2027 — kit de escala do jogo novo (Claude)
+- Caixas, palete, prateleira, mesa e mãos com luva em `novo-jogo/projeto/assets/kit-escala/`: modelagem original do Claude (Anthropic) no Blender, a pedido do David.
+- Texturas e etiquetas: geradas por código (`novo-jogo/modelagem/kit-escala/gerar_texturas.py`). Letras das etiquetas: fonte Liberation Sans (licença SIL OFL), apenas desenhada na imagem.
+- Nenhum modelo ou textura de terceiros foi usado. Códigos de barras fictícios.

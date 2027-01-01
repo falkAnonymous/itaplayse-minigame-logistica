@@ -370,7 +370,18 @@ decisão do David.
 
 ---
 
-## 9. Decisões pendentes para o David
+## 9. Decisões
+
+### Já decididas pelo David (01/01/2027)
+
+- **Engine:** Godot 4.
+- **Visual:** realista leve.
+- **Binários:** modelos e texturas pequenos do `novo-jogo/` podem ficar no Git.
+- **Liderança do projeto:** Muse. A palavra final é do David.
+
+*(Registro: Claude. Abaixo fica a lista original do Muse; os itens 1 e 4 estão resolvidos.)*
+
+### Lista original de pendências
 
 1. **Engine:** confirmar Godot 4 (recomendação registrada) ou pedir o
    protótipo comparativo em Unreal ao Claude (seção 2).
