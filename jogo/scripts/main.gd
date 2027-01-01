@@ -80,7 +80,6 @@ var lancados := {}
 var botao_confirmar: Node3D
 var dedos := {}  # mão -> lista de pivôs dos dedos (luva de funcionário)
 var menu_objetos: Array = []  # objetos interativos do menu (somem na missão)
-var rotulos_ambiente: Array = []  # placas/nomes com LOD por distância (v2.3)
 var botao_nota: Node3D
 var destaque: Node3D          # anel+seta pulsantes sobre o alvo da etapa (v2.4)
 var dialogo_tempo := 0.0      # diálogo do entregador some sozinho (v2.4)
@@ -92,12 +91,13 @@ var porta_bau_dir: Node3D
 var empilhadeira: Node3D
 var funcionario_galpao: Node3D
 var caminhao_saiu := false
-var rotulo_pulso: Label3D  # HUD no pulso esquerdo (referência do David)
 # v2.6: galpão maior + iluminação + modelos GLB opcionais + pochete
 var luz_sol: DirectionalLight3D
 var luzes_omni: Array = []  # OmniLight3D quentes (doca/conferência/estoque)
 var retangulos_solidos: Array = []  # Rect2 XZ dos racks/setores novos
 var mao_glb := {}  # mão -> nó externo do visual GLB (se houver arquivo)
+var botao_realcado: Node3D = null
+var nome_realcado: Node3D = null
 var mao_anim := {}  # mão -> AnimationPlayer da luva articulada
 # Claude (01/01/2027): no teste real o David achou a mão pequena demais.
 # 1.0 = 19 cm do punho à ponta do dedo; 1.1 dá cerca de 21 cm, tamanho de
@@ -117,6 +117,7 @@ var mao_equipando: XRController3D = null
 # v2.7: pausa + configurações salvas + conforto
 var pausado := false
 var painel_pausa: Node3D
+var rotulo_pausa_objetivo: Label3D  # o que fazer agora, consultado na pausa
 var painel_config: Node3D
 var config_sliders := {}
 var config_botoes := {}
@@ -391,7 +392,9 @@ func _capsula(pai: Node, pos: Vector3, raio: float, altura: float, cor: Color, r
 	return mi
 
 
-func _rotulo(pai: Node, texto: String, pos: Vector3, tamanho := 64, cor := COR_TEXTO, billboard := true) -> Label3D:
+func _rotulo(pai: Node, texto: String, pos: Vector3, tamanho := 64, cor := COR_TEXTO, billboard := false) -> Label3D:
+	# Claude (01/01/2027): texto é fixo por padrão. Antes ele girava junto
+	# com a cabeça do jogador, e o David relatou isso como poluição visual.
 	var l := Label3D.new()
 	l.text = texto
 	l.font_size = tamanho
@@ -446,7 +449,8 @@ func _botao(pai: Node, texto: String, pos: Vector3, id: String, cor := COR_TEAL,
 	var rotulo_botao := _rotulo(no, texto, Vector3(0, 0, 0.05), 54, cor_texto, false)
 	if cor_texto == Color.BLACK:
 		rotulo_botao.outline_size = 0
-	_area_interativa(no, Vector3.ZERO, Vector3(largura + 0.12, altura + 0.18, 0.4), "botao", id)
+	var area := _area_interativa(no, Vector3.ZERO, Vector3(largura + 0.12, altura + 0.18, 0.4), "botao", id)
+	area.set_meta("realce", no)
 	return no
 
 
@@ -642,8 +646,7 @@ func _montar_jogador() -> void:
 	_caixa_mesh(quadro, Vector3(0, 0, -0.04), Vector3(2.3, 1.15, 0.07), COR_PAINEL)
 	_caixa_mesh(quadro, Vector3(-0.95, -1.15, -0.05), Vector3(0.09, 1.25, 0.09), Color("#546e7a"))
 	_caixa_mesh(quadro, Vector3(0.95, -1.15, -0.05), Vector3(0.09, 1.25, 0.09), Color("#546e7a"))
-	_rotulo(quadro, "📋 QUADRO DE ETAPAS", Vector3(0, 0.48, 0.02), 40, Color("#ffe082"), false)
-	rotulo_timer = _rotulo(quadro, "", Vector3(0, 0.30, 0.02), 36, Color("#9fd8c9"), false)
+	rotulo_timer = _rotulo(quadro, "", Vector3(0, 0.44, 0.02), 36, Color("#9fd8c9"), false)
 	rotulo_objetivo = _rotulo(quadro, "", Vector3(0, 0.02, 0.02), 38, Color.WHITE, false)
 	rotulo_dica = _rotulo(quadro, "", Vector3(0, -0.38, 0.02), 30, Color("#bfe3ff"), false)
 	for hud in [rotulo_objetivo, rotulo_dica]:
@@ -720,17 +723,8 @@ func _montar_mao(tracker: String) -> XRController3D:
 	# Faixa refletiva amarela no punho da luva
 	var faixa := _cilindro(visual, Vector3(0, -0.02, 0.098), 0.042, 0.022, COR_AMARELO, Vector3(78, 0, 0))
 	faixa.scale = Vector3(1, 1, 0.82)
-	if esquerda:
-		# HUD no pulso (como na referência): etapa + pontos, só aparece
-		# quando ele olha para o próprio pulso — nada fixo no rosto.
-		var hud_pulso := Node3D.new()
-		hud_pulso.position = Vector3(0, 0.045, 0.1)
-		hud_pulso.rotation_degrees = Vector3(-52, 0, 0)
-		visual.add_child(hud_pulso)
-		_caixa_mesh(hud_pulso, Vector3.ZERO, Vector3(0.11, 0.075, 0.008), COR_PAINEL)
-		rotulo_pulso = _rotulo(hud_pulso, "", Vector3(0, 0, 0.008), 30, Color("#7CFC9A"), false)
-		rotulo_pulso.width = 420.0
-		rotulo_pulso.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	# Claude (01/01/2027): o painel de texto no pulso saiu a pedido do David.
+	# O objetivo fica no quadro do galpão e no menu de pausa.
 	# v2.6: mão Hyper3D opcional (mao-esquerda.glb / mao-direita.glb).
 	# Asset: palmas para +Z, dedos para +Y, já separado e centrado.
 	# Mapeamos os eixos para o espaço do visual procedural: dedos -> -Z
@@ -814,8 +808,7 @@ func _tentar_luva(mao: XRController3D, visual: Node3D, esquerda: bool, sinal: fl
 	var recurso: Resource = load(caminho)
 	if not (recurso is PackedScene):
 		return false
-	# Punho, manga e faixa antigos somem: a luva já traz os dela. O painel
-	# do pulso é Node3D, então continua visível.
+	# Punho, manga e faixa antigos somem: a luva já traz os dela.
 	for filho in visual.get_children():
 		if filho is MeshInstance3D:
 			(filho as MeshInstance3D).visible = false
@@ -931,7 +924,6 @@ func _montar_destaque() -> void:
 	anel.mesh = toro
 	anel.rotation_degrees = Vector3(90, 0, 0)
 	destaque.add_child(anel)
-	_rotulo(destaque, "▼", Vector3(0, 0.42, 0), 72, Color("#ffe082"))
 	destaque.visible = false
 
 
@@ -941,6 +933,9 @@ func _dialogo(texto: String) -> void:
 		return
 	rotulo_dialogo.text = texto
 	rotulo_dialogo.global_position = entregador.global_position + Vector3(0, 2.62, 0)
+	# Claude (01/01/2027): vira para o jogador uma vez e fica parada.
+	var ate_jogador := camera.global_position - rotulo_dialogo.global_position
+	rotulo_dialogo.rotation = Vector3(0, atan2(ate_jogador.x, ate_jogador.z), 0)
 	dialogo_tempo = 6.0
 
 
@@ -1216,9 +1211,6 @@ func _montar_cenario() -> void:
 	_montar_despacho()
 	_montar_empilhadeira()
 	_montar_funcionario_galpao()
-	var placa_fundo := _rotulo(self, "MERCADO BOM PREÇO — CENTRO DE DISTRIBUIÇÃO", Vector3(0, 5.55, 10.35), 64, Color.WHITE, false)
-	placa_fundo.rotation_degrees = Vector3(0, 180, 0)
-	rotulos_ambiente.append(placa_fundo)
 	# Slots de modelo ambientes (só aparecem se o GLB existir na pasta)
 	caminhao_ambiente = _carregar_modelo("caminhao-bau", self, Vector3(-8.6, 0, -8.8), 3.1, 12.0)
 	if caminhao_ambiente:
@@ -1271,7 +1263,6 @@ func _montar_separacao() -> void:
 	# Balança + rolo de filme + engradados (molde + slots)
 	_caixa_mesh(self, Vector3(6.9, 0.35, 6.6), Vector3(0.7, 0.7, 0.7), Color("#78909c"))
 	_caixa_mesh(self, Vector3(6.9, 0.95, 6.6), Vector3(0.5, 0.4, 0.08), COR_PAINEL)
-	_rotulo(self, "BALANÇA", Vector3(6.9, 1.3, 6.6), 30, Color.WHITE)
 	retangulos_solidos.append(Rect2(6.5, 6.2, 0.8, 0.8))
 	_carregar_modelo("caixa-papelao-aberta", self, Vector3(8.75, 0.95, 7.35), 0.55, -18.0)
 	_carregar_modelo("caixa-papelao-lacrada", self, Vector3(7.55, 0, 8.0), 0.6, 24.0)
@@ -1416,15 +1407,13 @@ func _montar_funcionario_galpao() -> void:
 
 
 func _placa(texto: String, pos: Vector3, cor: Color, rot_y := 0.0, com_postes := true) -> void:
-	# v2.3: placa pequena e FIXA na estrutura (sem billboard flutuando),
-	# registrada para LOD: some de muito longe e colada na câmera.
+	# Placa pequena e FIXA na estrutura, sempre visível.
 	var no := Node3D.new()
 	no.position = pos
 	no.rotation_degrees = Vector3(0, rot_y, 0)
 	add_child(no)
 	_caixa_mesh(no, Vector3(0, 0, -0.03), Vector3(0.85, 0.22, 0.05), cor)
 	_rotulo(no, texto, Vector3(0, 0, 0.01), 30, Color.WHITE, false)
-	rotulos_ambiente.append(no)  # placa inteira some no LOD (v2.4)
 	if com_postes:
 		for lado in [-0.35, 0.35]:
 			_caixa_mesh(no, Vector3(lado, -pos.y / 2.0 - 0.1, -0.05), Vector3(0.05, pos.y, 0.05), Color("#546e7a"))
@@ -1508,7 +1497,6 @@ func _montar_portaria() -> void:
 	for i in range(7):
 		var cor := COR_VERMELHO if i % 2 == 0 else Color.WHITE
 		_caixa_mesh(cancela, Vector3(0.25 + float(i) * 0.48, 0, 0), Vector3(0.48, 0.13, 0.07), cor)
-	_placa("PORTARIA", Vector3(-5.15, 1.85, -6.35), Color("#37474f"))
 	# Cones de sinalização na doca
 	for pos in [Vector3(-4.3, 0, -3.1), Vector3(-1.5, 0, -3.1), Vector3(1.9, 0, -3.3), Vector3(-4.4, 0, 0.9)]:
 		var cone := MeshInstance3D.new()
@@ -1594,8 +1582,6 @@ func _montar_entregador() -> void:
 	_caixa_mesh(e, Vector3(0, 1.7, 0.27), Vector3(0.2, 0.05, 0.02), Color("#4a2c17"))
 	ent_partes["bone"].append(_caixa_mesh(e, Vector3(0, 2.16, 0), Vector3(0.58, 0.14, 0.58), COR_AZUL))
 	ent_partes["bone"].append(_caixa_mesh(e, Vector3(0, 2.08, 0.42), Vector3(0.5, 0.05, 0.3), COR_AZUL))
-	rotulo_entregador_nome = _rotulo(e, "Entregador", Vector3(0, 2.38, 0), 32, Color.WHITE)
-	rotulos_ambiente.append(rotulo_entregador_nome)
 	_area_interativa(e, Vector3(0, 1.15, 0), Vector3(0.9, 2.1, 0.75), "entregador", "entregador")
 	rotulo_dialogo = _rotulo(self, "", Vector3(-1.15, 2.6, -2.3), 26, Color("#fff3b0"))
 	_sombra_contato(e, 0.95, 0.95, 0.45)
@@ -1620,9 +1606,8 @@ func _montar_mesa_conferencia() -> void:
 	prancheta.rotation_degrees = Vector3(-55, -15, 0)
 	m.add_child(prancheta)
 	_caixa_mesh(prancheta, Vector3.ZERO, Vector3(0.42, 0.56, 0.03), Color.WHITE)
-	_rotulo(prancheta, "NOTA FISCAL\n(aperta o gatilho)", Vector3(0, 0, 0.04), 44, Color("#10222e"), false)
+	_rotulo(prancheta, "NOTA FISCAL", Vector3(0, 0, 0.04), 44, Color("#10222e"), false)
 	_area_interativa(prancheta, Vector3.ZERO, Vector3(0.6, 0.75, 0.3), "nota", "nota")
-	_placa("CONFERÊNCIA", Vector3(0, 1.95, -2.25), COR_TEAL)
 
 
 func _montar_zona_divergencia() -> void:
@@ -1634,7 +1619,6 @@ func _montar_zona_divergencia() -> void:
 	_carregar_modelo("palete-madeira", z, Vector3(0, 0.04, 0), 0.16, 3.0)
 	_carregar_modelo("cone-seguranca", self, Vector3(-4.15, 0, 0.45), 0.55, 0.0)
 	_placa("DIVERGÊNCIAS", Vector3(-3.1, 1.75, -1.25), COR_VERMELHO)
-	_rotulo(z, "errada/avariada\nvem pra cá", Vector3(0, 0.55, 0.82), 30, Color("#ffb3ab"), false)
 	_sombra_contato(z, 2.1, 2.1, 0.42, Vector3(0, 0.055, 0))
 
 
@@ -1651,13 +1635,11 @@ func _montar_terminal() -> void:
 	tela.rotation_degrees = Vector3(-12, 0, 0)
 	t.add_child(tela)
 	_caixa_mesh(tela, Vector3.ZERO, Vector3(1.05, 0.72, 0.06), COR_PAINEL)
-	_rotulo(tela, "SISTEMA DO MERCADO\nlançamento de entrada\n(aperta o gatilho)", Vector3(0, 0, 0.06), 46, Color("#35c4ff"), false)
+	_rotulo(tela, "SISTEMA", Vector3(0, 0, 0.06), 46, Color("#35c4ff"), false)
 	_area_interativa(tela, Vector3.ZERO, Vector3(1.2, 0.9, 0.35), "terminal", "terminal")
-	_placa("SISTEMA", Vector3(2.5, 2.05, -2.45), Color("#3a637e"))
 
 
 func _montar_prateleiras() -> void:
-	_placa("ESTOQUE", Vector3(10.85, 3.4, 0.6), COR_LARANJA, -90.0, false)
 	var base := Node3D.new()
 	base.position = Vector3(4.55, 0, 0.6)
 	base.rotation_degrees = Vector3(0, -90, 0)
@@ -1670,7 +1652,7 @@ func _montar_prateleiras() -> void:
 		_caixa_mesh(base, Vector3(x, 0.45, 0), Vector3(0.9, 0.07, 0.62), COR_LARANJA)
 		_caixa_mesh(base, Vector3(x, 1.12, 0), Vector3(0.9, 0.07, 0.62), COR_LARANJA)
 		_caixa_mesh(base, Vector3(x, 1.52, 0), Vector3(0.9, 0.07, 0.62), COR_LARANJA)
-		rotulos_ambiente.append(_rotulo(base, produto["nome"], Vector3(x, 1.72, 0.1), 34, Color.WHITE, false))
+		_rotulo(base, produto["nome"], Vector3(x, 1.72, 0.1), 34, Color.WHITE)
 		# Posição mundial do vão (para encaixe da caixa)
 		var local := Vector3(x, 0.78, 0.05)
 		prateleiras[produto["nome"]] = base.to_global(local)
@@ -1973,7 +1955,9 @@ func _painel(pos: Vector3, largura: float, altura: float, alfa := 0.78) -> Node3
 	p.position = pos
 	add_child(p)
 	var cor := COR_PAINEL
-	cor.a = alfa
+	# Claude (01/01/2027): fundo quase opaco, para os caminhões em movimento
+	# não aparecerem atrás das letras do menu.
+	cor.a = maxf(alfa, 0.94)
 	_caixa_mesh(p, Vector3(0, 0, -0.04), Vector3(largura, altura, 0.06), cor)
 	return p
 
@@ -2018,7 +2002,6 @@ func _montar_personagem() -> void:
 	_caixa_mesh(personagem, Vector3(0, 2.08, 0.42), Vector3(0.5, 0.05, 0.3), COR_AZUL)
 	_caixa_mesh(braco_esq, Vector3(0, -0.78, 0.22), Vector3(0.36, 0.46, 0.04), Color("#8a6238"))
 	_caixa_mesh(braco_esq, Vector3(0, -0.78, 0.25), Vector3(0.3, 0.4, 0.02), Color("#ffffff"))
-	rotulos_ambiente.append(_rotulo(personagem, "Técnico de Logística", Vector3(0, 2.42, 0), 30, Color.WHITE))
 	_sombra_contato(personagem, 1.0, 1.0, 0.45)
 
 
@@ -2047,12 +2030,12 @@ func _montar_paineis() -> void:
 	painel_menu = _painel(Vector3(0, 7.2, -23.0), 2.7, 3.15, 0.55)
 	_logo_no_painel(painel_menu, Vector3(0, 1.18, 0.03), 2.35)
 	_rotulo(painel_menu, "MINIGAME LOGÍSTICA", Vector3(0, 0.72, 0.03), 46, Color("#ffe082"), false)
-	_botao(painel_menu, "▶  JOGAR", Vector3(0, 0.34, 0.06), "comecar_normal", Color("#f06414"), 1.9, 0.34)
-	_botao(painel_menu, "⚙  OPÇÕES", Vector3(0, -0.08, 0.06), "opcoes", COR_TEAL, 1.9, 0.3)
-	_botao(painel_menu, "ℹ  SOBRE / CRÉDITOS", Vector3(0, -0.48, 0.06), "sobre", COR_AZUL, 1.9, 0.3)
-	_botao(painel_menu, "🎓 APRESENTAÇÃO (curta)", Vector3(-0.52, -0.88, 0.06), "comecar_apresentacao", Color("#546e7a"), 1.28, 0.26)
-	_botao(painel_menu, "📺 PROJETAR", Vector3(0.72, -0.88, 0.06), "projetar", Color("#7b1fa2"), 1.05, 0.26)
-	_botao(painel_menu, "🚪  SAIR", Vector3(0, -1.28, 0.06), "sair_jogo", COR_VERMELHO, 1.9, 0.3)
+	_botao(painel_menu, "JOGAR", Vector3(0, 0.34, 0.06), "comecar_normal", Color("#f06414"), 1.9, 0.34)
+	_botao(painel_menu, "OPÇÕES", Vector3(0, -0.08, 0.06), "opcoes", COR_TEAL, 1.9, 0.3)
+	_botao(painel_menu, "SOBRE", Vector3(0, -0.48, 0.06), "sobre", COR_AZUL, 1.9, 0.3)
+	_botao(painel_menu, "APRESENTAÇÃO", Vector3(-0.52, -0.88, 0.06), "comecar_apresentacao", Color("#546e7a"), 1.28, 0.26)
+	_botao(painel_menu, "PROJETAR", Vector3(0.72, -0.88, 0.06), "projetar", Color("#7b1fa2"), 1.05, 0.26)
+	_botao(painel_menu, "SAIR", Vector3(0, -1.28, 0.06), "sair_jogo", COR_VERMELHO, 1.9, 0.3)
 	painel_menu.visible = false
 
 	# Pergunta do tutorial: painel futurístico sci-fi limpo, ancorado no
@@ -2243,9 +2226,12 @@ func _montar_pochete() -> void:
 		item.visible = false
 		pochete.add_child(item)
 		_montar_item_visual(str(def["id"]), item, float(def["altura"]))
-		_rotulo(item, str(def["nome"]), Vector3(0, -0.17, 0.02), 30, Color("#ffe082"))
+		var nome_item := _rotulo(item, str(def["nome"]), Vector3(0, -0.17, 0.0), 30, Color("#ffe082"))
+		nome_item.rotation_degrees = Vector3(0, 180, 0)  # a frente da pochete olha para longe do jogador
+		nome_item.visible = false
 		var area := _area_interativa(item, Vector3.ZERO, Vector3(0.24, 0.3, 0.24), "item_pochete", str(def["id"]), false)
 		area.collision_layer = 0
+		area.set_meta("nome_item", nome_item)
 		itens_pochete[def["id"]] = {"no": item, "area": area, "slot": slot, "def": def}
 
 
@@ -2509,14 +2495,16 @@ func _linha_opcao(painel: Node3D, rotulo: String, id: String, y: float) -> Label
 func _montar_pausa_config() -> void:
 	# --- Menu de pausa
 	painel_pausa = _painel(Vector3(0, 1.6, 0.6), 1.7, 2.15, 0.88)
-	_rotulo(painel_pausa, "⏸ PAUSA", Vector3(0, 0.88, 0.03), 66, Color("#ffe082"), false)
-	_rotulo(painel_pausa, "Itaplayse Minigame Logística", Vector3(0, 0.68, 0.03), 34, Color("#bfe3ff"), false)
-	_botao(painel_pausa, "▶  CONTINUAR", Vector3(0, 0.42, 0.06), "pausa_continuar", COR_VERDE, 1.25, 0.22)
-	_botao(painel_pausa, "⚙  CONFIGURAÇÕES", Vector3(0, 0.16, 0.06), "pausa_config", COR_TEAL, 1.25, 0.22)
-	_botao(painel_pausa, "↻  REINICIAR MISSÃO", Vector3(0, -0.1, 0.06), "pausa_reiniciar", COR_AZUL, 1.25, 0.22)
-	_botao(painel_pausa, "🎓  COMO JOGAR", Vector3(0, -0.36, 0.06), "pausa_como", Color("#546e7a"), 1.25, 0.22)
-	_botao(painel_pausa, "ℹ  SOBRE / CRÉDITOS", Vector3(0, -0.62, 0.06), "pausa_sobre", Color("#546e7a"), 1.25, 0.22)
-	_botao(painel_pausa, "🚪  SAIR (MENU PRINCIPAL)", Vector3(0, -0.88, 0.06), "pausa_sair", COR_VERMELHO, 1.25, 0.22)
+	_rotulo(painel_pausa, "PAUSA", Vector3(0, 0.88, 0.03), 66, Color("#ffe082"), false)
+	rotulo_pausa_objetivo = _rotulo(painel_pausa, "", Vector3(0, 0.67, 0.03), 30, Color("#bfe3ff"), false)
+	rotulo_pausa_objetivo.width = 700.0
+	rotulo_pausa_objetivo.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_botao(painel_pausa, "CONTINUAR", Vector3(0, 0.42, 0.06), "pausa_continuar", COR_VERDE, 1.25, 0.22)
+	_botao(painel_pausa, "CONFIGURAÇÕES", Vector3(0, 0.16, 0.06), "pausa_config", COR_TEAL, 1.25, 0.22)
+	_botao(painel_pausa, "REINICIAR MISSÃO", Vector3(0, -0.1, 0.06), "pausa_reiniciar", COR_AZUL, 1.25, 0.22)
+	_botao(painel_pausa, "COMO JOGAR", Vector3(0, -0.36, 0.06), "pausa_como", Color("#546e7a"), 1.25, 0.22)
+	_botao(painel_pausa, "SOBRE", Vector3(0, -0.62, 0.06), "pausa_sobre", Color("#546e7a"), 1.25, 0.22)
+	_botao(painel_pausa, "SAIR PARA O MENU", Vector3(0, -0.88, 0.06), "pausa_sair", COR_VERMELHO, 1.25, 0.22)
 	painel_pausa.visible = false
 	# --- Configurações (áudio, conforto, locomoção, gráficos)
 	painel_config = _painel(Vector3(0, 1.6, 0.6), 2.15, 2.75, 0.88)
@@ -2596,6 +2584,7 @@ func _abrir_pausa() -> void:
 			paineis_antes_pausa.append(p)
 			(p as Node3D).visible = false
 	painel_config.visible = false
+	rotulo_pausa_objetivo.text = rotulo_objetivo.text
 	_ancorar_painel(painel_pausa)
 	painel_pausa.visible = true
 	get_tree().paused = true
@@ -2619,20 +2608,12 @@ func _fechar_pausa(restaurar := true) -> void:
 	_tocar("clique", -8.0)
 
 
-func _process_pausa(delta: float) -> void:
+func _process_pausa(_delta: float) -> void:
 	# Roda mesmo com a árvore pausada (nó Always): laser, cliques e o
 	# botão de menu respondem; missão/personagens/sons ficam congelados.
 	if not pausado:
 		return
 	_atualizar_raios()
-	# Painel acompanha suavemente só se o jogador se afastar muito
-	for painel in [painel_pausa, painel_config, painel_sobre, painel_tutorial]:
-		if painel and (painel as Node3D).visible:
-			var dist := camera.global_position.distance_to((painel as Node3D).global_position)
-			if dist > (4.4 if etapa == 0 or etapa == 10 else 2.7):
-				var pos_antes := (painel as Node3D).global_position
-				_ancorar_painel(painel)
-				(painel as Node3D).global_position = pos_antes.lerp((painel as Node3D).global_position, 1.0 - exp(-3.0 * delta))
 	# Botão de menu (esquerdo) fecha a pausa — leitura por polling, sem
 	# depender de sinal entregue a nó pausável.
 	var menu_apertado: bool = mao_esq.is_button_pressed("menu_button")
@@ -2782,13 +2763,19 @@ func _criar_caixas() -> void:
 		no.add_child(tampa)
 		_caixa_mesh(tampa, Vector3(0.14, 0.008, 0), Vector3(0.28, 0.018, 0.54), Color("#d9b380"))
 		_caixa_mesh(no, Vector3(0, 0, 0.285), Vector3(0.44, 0.3, 0.02), cor_produto)      # etiqueta colorida
-		_rotulo(no, item["nome"], Vector3(0, 0.02, 0.34), 44, Color("#10222e"))
+		# Claude (01/01/2027): nome impresso na etiqueta branca da caixa, em
+		# vez de flutuar na frente dela e girar com o jogador.
+		var z_etiqueta := 0.313 if "amassado" in str(item["nome"]) else 0.297
+		_caixa_mesh(no, Vector3(0, 0.02, z_etiqueta), Vector3(0.42, 0.2, 0.004), Color("#f4f3ee"))
+		var nome_caixa := _rotulo(no, item["nome"], Vector3(0, 0.02, z_etiqueta + 0.004), 30, Color("#10222e"))
+		nome_caixa.outline_size = 0
+		nome_caixa.width = 185.0
+		nome_caixa.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		if "amassado" in str(item["nome"]):
 			# Avaria visível: caixa torta, mancha de vazamento e fita vermelha
 			no.rotation_degrees = Vector3(0, 12, 9)
 			_caixa_mesh(no, Vector3(0.1, -0.18, 0.29), Vector3(0.34, 0.26, 0.02), Color("#3d5a73"))
 			_caixa_mesh(no, Vector3(0, 0.1, 0.3), Vector3(0.6, 0.07, 0.02), COR_VERMELHO)
-			_rotulo(no, "⚠ VAZANDO", Vector3(0, -0.34, 0.34), 40, COR_VERMELHO)
 		# Blob fixo na posição da fila (Fase 1): não mexe nos estados
 		# da missão; fica no chão quando a caixa é retirada.
 		sombras_fila.append(_sombra_contato(self, 0.9 * escala, 0.9 * escala, 0.42, Vector3(pos.x, 0.02, pos.z)))
@@ -3001,8 +2988,6 @@ func _matar_tweens_fluxo() -> void:
 func _objetivo(texto: String, dica := "") -> void:
 	rotulo_objetivo.text = texto
 	rotulo_dica.text = dica
-	if rotulo_pulso:
-		rotulo_pulso.text = texto + "\n⭐ " + str(pontos) + " pts"
 
 
 func _esconder_paineis() -> void:
@@ -3773,8 +3758,6 @@ func _ao_clicar_botao(id: String) -> void:
 
 func _pontuar(valor: int, acerto: bool) -> void:
 	pontos = maxi(0, pontos + valor)
-	if rotulo_pulso and rotulo_objetivo:
-		rotulo_pulso.text = rotulo_objetivo.text + "\n⭐ " + str(pontos) + " pts"
 	if acerto:
 		acertos += 1
 		_tocar("acerto")
@@ -4233,15 +4216,6 @@ func _process(delta: float) -> void:
 		funcionario_galpao.rotation_degrees.y = 180.0 if ciclo_f < 1.0 else 0.0
 		funcionario_galpao.position.y = absf(sin(tempo_anim * 6.0)) * 0.035
 	giro_cooldown = maxf(0.0, giro_cooldown - delta)
-	# LOD das placas/nomes (v2.3): visíveis só numa faixa útil de distância,
-	# para não tamparem a cena de perto nem virarem ruído de longe.
-	if camera:
-		var pos_cam := camera.global_position
-		for rot in rotulos_ambiente:
-			var l := rot as Node3D
-			if is_instance_valid(l):
-				var dist := pos_cam.distance_to(l.global_position)
-				l.visible = dist > 2.2 and dist < 15.0
 	_atualizar_pochete(delta)
 	_mover_jogador(delta)
 	# Vinheta de conforto: sobe ao andar de analógico, pulso no teleporte
@@ -4258,8 +4232,6 @@ func _process(delta: float) -> void:
 	_aplicar_gravidade(delta)
 	if dialogo_tempo > 0.0:
 		dialogo_tempo -= delta
-		# Balão acompanha o entregador (não fica flutuando solto)
-		rotulo_dialogo.global_position = entregador.global_position + Vector3(0, 2.62, 0)
 		if dialogo_tempo <= 0.0:
 			rotulo_dialogo.text = ""
 	_atualizar_menu_panoramico()
@@ -4269,11 +4241,12 @@ func _process(delta: float) -> void:
 		var segundo := int(tempo_partida)
 		if segundo != ultimo_segundo_timer and rotulo_timer:
 			ultimo_segundo_timer = segundo
+			# Sem relógio correndo: número mudando todo segundo distrai. O
+			# tempo total aparece na tela de resultado.
 			if modo_apresentacao:
-				rotulo_timer.text = "⏱ %s   •   ⭐ %d pts" % [_formatar_tempo(segundo), pontos]
+				rotulo_timer.text = "%d pontos" % pontos
 			else:
-				rotulo_timer.text = "⏱ %s   •   Onda %d de %d   •   ⭐ %d pts" % [
-					_formatar_tempo(segundo), onda_atual + 1, plano_ondas.size(), pontos]
+				rotulo_timer.text = "Onda %d de %d  •  %d pontos" % [onda_atual + 1, plano_ondas.size(), pontos]
 	# Tutorial guiado: detecta andar/teleporte e equipar item da pochete
 	if tutorial_guiado and etapa == 11:
 		if tutorial_passo == 0:
@@ -4348,11 +4321,6 @@ func _atualizar_destaque() -> void:
 	destaque.global_position = alvo + Vector3(0, 0.09 * sin(tempo_anim * 4.0), 0)
 	var pulso := 1.0 + 0.16 * sin(tempo_anim * 5.0)
 	destaque.scale = Vector3.ONE * pulso
-	# Botão da nota também pulsa para ficar óbvio na etapa 2
-	if botao_nota and etapa == 2 and painel_nota.visible:
-		botao_nota.scale = Vector3.ONE * (1.0 + 0.07 * sin(tempo_anim * 5.0))
-	elif botao_nota:
-		botao_nota.scale = Vector3.ONE
 
 
 func _mover_jogador(delta: float) -> void:
@@ -4423,7 +4391,26 @@ func _colidir_origem() -> void:
 				pos.y = origem.global_position.y
 	origem.global_position = pos
 
+func _realcar(alvo_botao: Node3D, alvo_nome: Node3D) -> void:
+	# Claude (01/01/2027): menu responde como o de qualquer jogo. O botão
+	# apontado cresce um pouco, e o nome do item só aparece ao mirar nele.
+	if alvo_botao != botao_realcado:
+		if botao_realcado:
+			botao_realcado.scale = Vector3.ONE
+		if alvo_botao:
+			alvo_botao.scale = Vector3.ONE * 1.08
+		botao_realcado = alvo_botao
+	if alvo_nome != nome_realcado:
+		if nome_realcado:
+			nome_realcado.visible = false
+		if alvo_nome:
+			alvo_nome.visible = true
+		nome_realcado = alvo_nome
+
+
 func _atualizar_raios() -> void:
+	var alvo_botao: Node3D = null
+	var alvo_nome: Node3D = null
 	for par in [[mao_esq, raio_esq], [mao_dir, raio_dir]]:
 		var mao: XRController3D = par[0]
 		var raio: MeshInstance3D = par[1]
@@ -4432,8 +4419,14 @@ func _atualizar_raios() -> void:
 		var comprimento := 3.2
 		if alvo:
 			comprimento = mao.global_position.distance_to(alvo.global_position)
+			if _mao_pode_interagir(mao):
+				if alvo.has_meta("realce"):
+					alvo_botao = alvo.get_meta("realce")
+				elif alvo.has_meta("nome_item"):
+					alvo_nome = alvo.get_meta("nome_item")
 		raio.scale = Vector3(1, comprimento, 1)
 		raio.position = Vector3(0, 0, -comprimento / 2.0)
+	_realcar(alvo_botao, alvo_nome)
 	# Marcador de teleporte quando a mão direita aponta para o chão
 	var destino := _ponto_teleporte()
 	if destino != Vector3.INF and not pausado and etapa != 0 and etapa != 10 and _mao_teleporte().get_vector2("primary").length() < 0.1:
