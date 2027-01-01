@@ -402,7 +402,7 @@ func _rotulo(pai: Node, texto: String, pos: Vector3, tamanho := 64, cor := COR_T
 	return l
 
 
-func _area_interativa(pai: Node, pos: Vector3, tam: Vector3, tipo: String, id: String) -> Area3D:
+func _area_interativa(pai: Node, pos: Vector3, tam: Vector3, tipo: String, id: String, segue_visibilidade := true) -> Area3D:
 	var area := Area3D.new()
 	area.position = pos
 	area.collision_layer = 2
@@ -415,7 +415,21 @@ func _area_interativa(pai: Node, pos: Vector3, tam: Vector3, tipo: String, id: S
 	forma.shape = caixa
 	area.add_child(forma)
 	pai.add_child(area)
+	# Claude (01/01/2027): no Godot, esconder um nó NÃO desliga a colisão.
+	# Os botões dos painéis escondidos continuavam recebendo o laser na
+	# frente do jogador e bloqueavam (ou recebiam) o clique da missão.
+	# Agora a área só é clicável enquanto aparece na cena. A pochete usa
+	# segue_visibilidade = false porque liga/desliga as áreas dela sozinha.
+	if segue_visibilidade:
+		area.visibility_changed.connect(_sincronizar_area.bind(area))
+		_sincronizar_area(area)
 	return area
+
+
+func _sincronizar_area(area: Area3D) -> void:
+	# Usa a camada, e não "disabled" na forma: a camada vale na hora mesmo
+	# com a física parada, então os botões do menu de pausa respondem.
+	area.collision_layer = 2 if area.is_visible_in_tree() else 0
 
 
 func _botao(pai: Node, texto: String, pos: Vector3, id: String, cor := COR_TEAL, largura := 1.15, altura := 0.24, cor_texto := Color.WHITE) -> Node3D:
@@ -2171,7 +2185,7 @@ func _montar_pochete() -> void:
 		for mi in malhas_antes:
 			(mi as MeshInstance3D).visible = false
 	# Área para guardar o item equipado (só ativa com a pochete aberta)
-	var area_guardar := _area_interativa(pochete, Vector3(0, 0.05, 0.05), Vector3(0.42, 0.34, 0.34), "pochete", "pochete")
+	var area_guardar := _area_interativa(pochete, Vector3(0, 0.05, 0.05), Vector3(0.42, 0.34, 0.34), "pochete", "pochete", false)
 	area_guardar.collision_layer = 0
 	pochete.set_meta("area_guardar", area_guardar)
 	# Itens em arco (leque) sobre a pochete
@@ -2186,7 +2200,7 @@ func _montar_pochete() -> void:
 		pochete.add_child(item)
 		_montar_item_visual(str(def["id"]), item, float(def["altura"]))
 		_rotulo(item, str(def["nome"]), Vector3(0, -0.17, 0.02), 30, Color("#ffe082"))
-		var area := _area_interativa(item, Vector3.ZERO, Vector3(0.24, 0.3, 0.24), "item_pochete", str(def["id"]))
+		var area := _area_interativa(item, Vector3.ZERO, Vector3(0.24, 0.3, 0.24), "item_pochete", str(def["id"]), false)
 		area.collision_layer = 0
 		itens_pochete[def["id"]] = {"no": item, "area": area, "slot": slot, "def": def}
 
@@ -2523,9 +2537,15 @@ func _todos_paineis() -> Array:
 
 
 func _abrir_pausa() -> void:
-	if pausado:
+	if pausado or transicao_fade:
 		return
 	pausado = true
+	# Claude (01/01/2027): registra o que já está apertado ao abrir. Sem
+	# isso, o mesmo toque no botão de menu abria e fechava a pausa no
+	# mesmo quadro, e o gatilho segurado clicava sozinho num botão.
+	menu_anterior = true
+	for mao in [mao_esq, mao_dir]:
+		gatilho_anterior[mao] = mao.is_button_pressed("trigger_click") or mao.is_button_pressed("grip_click")
 	paineis_antes_pausa.clear()
 	for p in _todos_paineis():
 		if p and (p as Node3D).visible:
@@ -3232,6 +3252,11 @@ func _iniciar_jogo(apresentacao: bool) -> void:
 	# Partida procedural: semente nova a cada Jogar (ordem, eventos,
 	# quantidades e divergências mudam). Normal = 5 ondas de
 	# 5/10/15/20/25 caixas (~25 min); Apresentação = 1 onda curta.
+	# Claude (01/01/2027): mata as animações da partida anterior. Ao
+	# reiniciar pela pausa com o caminhão chegando, a descarga antiga
+	# continuava e pulava a etapa da partida nova.
+	_matar_tweens_fluxo()
+	caminhao_andando = false
 	modo_apresentacao = apresentacao
 	tutorial_guiado = false
 	if botao_pular_tutorial:
