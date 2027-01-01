@@ -96,6 +96,7 @@ var luz_sol: DirectionalLight3D
 var luzes_omni: Array = []  # OmniLight3D quentes (doca/conferência/estoque)
 var retangulos_solidos: Array = []  # Rect2 XZ dos racks/setores novos
 var mao_glb := {}  # mão -> nó externo do visual GLB (se houver arquivo)
+var pontos_mira := {}  # mão -> bolinha onde o laser encosta
 var botao_realcado: Node3D = null
 var nome_realcado: Node3D = null
 var mao_anim := {}  # mão -> AnimationPlayer da luva articulada
@@ -298,6 +299,8 @@ func _ready() -> void:
 	_montar_pausa_config()
 	_montar_audio()
 	_aplicar_graficos()
+	_agrupar_cenario(self)
+	_agrupar_cenario(fachada_menu)
 	# Controlador da pausa roda mesmo com a árvore pausada
 	var controlador = ControladorPausa.new()
 	controlador.principal = self
@@ -344,8 +347,37 @@ func _caixa_mesh(pai: Node, pos: Vector3, tam: Vector3, cor: Color, nome := "Cai
 	mesh.material = _material_textura(textura, repeticao) if textura != "" else _material(cor)
 	mi.mesh = mesh
 	mi.position = pos
+	if cor.a > 0.999:
+		mi.set_meta("lote", textura + str(repeticao) if textura != "" else cor.to_html())
 	pai.add_child(mi)
 	return mi
+
+
+func _agrupar_cenario(pai: Node) -> void:
+	# Claude (01/01/2027): junta os blocos parados de mesma cor ou textura
+	# numa malha só. Eram centenas de desenhos por quadro, e o Quest não
+	# dava conta. Só mexe em filhos diretos de `pai`, que não se movem.
+	var lotes := {}
+	for filho in pai.get_children():
+		if filho is MeshInstance3D and filho.has_meta("lote") and (filho as MeshInstance3D).visible:
+			var chave: String = filho.get_meta("lote")
+			if not lotes.has(chave):
+				lotes[chave] = []
+			lotes[chave].append(filho)
+	for chave in lotes:
+		var pecas: Array = lotes[chave]
+		if pecas.size() < 2:
+			continue
+		var juntas := SurfaceTool.new()
+		for peca in pecas:
+			juntas.append_from((peca as MeshInstance3D).mesh, 0, (peca as MeshInstance3D).transform)
+		var unica := MeshInstance3D.new()
+		unica.mesh = juntas.commit()
+		unica.material_override = ((pecas[0] as MeshInstance3D).mesh as BoxMesh).material
+		unica.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		pai.add_child(unica)
+		for peca in pecas:
+			(peca as Node).queue_free()
 
 
 func _cilindro(pai: Node, pos: Vector3, raio: float, altura: float, cor: Color, rot := Vector3.ZERO) -> MeshInstance3D:
@@ -444,9 +476,11 @@ func _botao(pai: Node, texto: String, pos: Vector3, id: String, cor := COR_TEAL,
 	var no := Node3D.new()
 	no.position = pos
 	pai.add_child(no)
-	cor.a = minf(cor.a, 0.88)
+	cor.a = 1.0  # opaco: ver _painel
 	_caixa_mesh(no, Vector3.ZERO, Vector3(largura, altura, 0.06), cor)
-	var rotulo_botao := _rotulo(no, texto, Vector3(0, 0, 0.05), 54, cor_texto, false)
+	# Letra encolhe para o texto caber no botão (antes vazava para fora).
+	var tam_letra := clampi(int(largura * 0.9 / (float(maxi(texto.length(), 1)) * 0.00132)), 22, 54)
+	var rotulo_botao := _rotulo(no, texto, Vector3(0, 0, 0.05), tam_letra, cor_texto, false)
 	if cor_texto == Color.BLACK:
 		rotulo_botao.outline_size = 0
 	var area := _area_interativa(no, Vector3.ZERO, Vector3(largura + 0.12, altura + 0.18, 0.4), "botao", id)
@@ -628,6 +662,11 @@ func _montar_jogador() -> void:
 	camera.process_mode = Node.PROCESS_MODE_ALWAYS
 	mao_esq.process_mode = Node.PROCESS_MODE_ALWAYS
 	mao_dir.process_mode = Node.PROCESS_MODE_ALWAYS
+	for mao in [mao_esq, mao_dir]:
+		var ponto := _esfera(mao, Vector3.ZERO, 0.012, Color.WHITE)
+		((ponto.mesh as SphereMesh).material as StandardMaterial3D).shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		ponto.visible = false
+		pontos_mira[mao] = ponto
 	raio_esq = _montar_raio(mao_esq)
 	raio_dir = _montar_raio(mao_dir)
 	# Altura salva nas configurações (sentado/em pé)
@@ -642,6 +681,7 @@ func _montar_jogador() -> void:
 	quadro_etapas = quadro
 	quadro.position = Vector3(-4.35, 2.35, -2.9)
 	quadro.rotation_degrees = Vector3(0, 28, 0)
+	quadro.scale = Vector3.ONE * 1.3  # legível do ponto inicial
 	add_child(quadro)
 	_caixa_mesh(quadro, Vector3(0, 0, -0.04), Vector3(2.3, 1.15, 0.07), COR_PAINEL)
 	_caixa_mesh(quadro, Vector3(-0.95, -1.15, -0.05), Vector3(0.09, 1.25, 0.09), Color("#546e7a"))
@@ -1002,7 +1042,7 @@ func _rack(pos: Vector3, rot_y: float) -> Node3D:
 		_caixa_mesh(r, Vector3(0, nivel, 0.45), Vector3(5.0, 0.16, 0.12), COR_LARANJA)
 		for bx2 in [-1.7, -0.15, 1.45]:
 			_caixa_mesh(r, Vector3(bx2, nivel + 0.42, 0), Vector3(1.15, 0.68, 0.95), COR_PAPELAO, "CaixaRack", "res://texturas/papelao.png")
-	_modelo_sobre_molde("prateleira-industrial", r, Vector3.ZERO, 4.2, 0.0)
+	_modelo_sobre_molde("rack-cheio", r, Vector3.ZERO, 2.85, 0.0)
 	_sombra_contato(r, 5.7, 1.7, 0.38)
 	_ao_base(r, 5.3, 0.75, Vector3(0, 0.37, 0.6))
 	_ao_base(r, 5.3, 0.75, Vector3(0, 0.37, -0.6), 180.0)
@@ -1192,6 +1232,10 @@ func _montar_cenario() -> void:
 			_caixa_mesh(self, Vector3(cx, 3.0, cz), Vector3(0.42, 6.0, 0.42), Color("#546e7a"))
 			_caixa_mesh(self, Vector3(cx, 0.5, cz), Vector3(0.48, 1.0, 0.48), COR_AMARELO)
 
+	# Claude (01/01/2027): teto. Sem ele aparecia céu entre as vigas.
+	var teto := _caixa_mesh(self, Vector3(0, 6.06, 3.15), Vector3(22.4, 0.12, 14.9), Color("#4a545c"))
+	teto.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
 	# --- Racks / corredores de armazenagem
 	_rack(Vector3(-9.7, 0, 0.6), 90.0)
 	_rack(Vector3(9.7, 0, 0.6), -90.0)
@@ -1212,10 +1256,9 @@ func _montar_cenario() -> void:
 	_montar_empilhadeira()
 	_montar_funcionario_galpao()
 	# Slots de modelo ambientes (só aparecem se o GLB existir na pasta)
-	caminhao_ambiente = _carregar_modelo("caminhao-bau", self, Vector3(-8.6, 0, -8.8), 3.1, 12.0)
-	if caminhao_ambiente:
-		_dessaturar_modelo(caminhao_ambiente)
-		_sombra_contato(caminhao_ambiente, 3.3, 7.2, 0.48)
+	caminhao_ambiente = _caminhao_visual(self, COR_TEAL)
+	caminhao_ambiente.position = Vector3(-8.6, 0, -8.8)
+	caminhao_ambiente.rotation_degrees = Vector3(0, 12, 0)
 	_carregar_modelo("entregador", self, Vector3(-8.7, 0, 6.1), 1.78, 140.0)
 	_sombra_contato(self, 0.95, 0.95, 0.42, Vector3(-8.7, 0, 6.1))
 	_carregar_modelo("funcionario-estoque", self, Vector3(7.1, 0, 8.6), 1.78, -125.0)
@@ -1296,7 +1339,6 @@ func _montar_escritorio() -> void:
 	_caixa_mesh(mesa, Vector3(-0.25, 1.12, 0.18), Vector3(0.72, 0.48, 0.05), COR_PAINEL)
 	_rotulo(mesa, "SISTEMA", Vector3(-0.25, 1.12, 0.13), 36, Color("#35c4ff"), false).rotation_degrees = Vector3(0, 180, 0)
 	_caixa_mesh(mesa, Vector3(-0.25, 0.82, -0.12), Vector3(0.55, 0.03, 0.2), Color("#263238"))
-	_carregar_modelo("terminal-computador", mesa, Vector3(0.55, 0.8, 0.05), 0.62, 180.0)
 	_carregar_modelo("impressora-etiquetas", mesa, Vector3(0.62, 0.8, -0.22), 0.32, 180.0)
 	_sombra_contato(mesa, 2.2, 1.3, 0.36)
 	retangulos_solidos.append(Rect2(-10.2, 9.05, 1.8, 0.9))
@@ -1476,6 +1518,7 @@ func _montar_caminhao() -> void:
 	_caixa_mesh(haste, Vector3(0.55, 3.55, 0), Vector3(2.3, 0.62, 0.09), COR_AZUL)
 	_rotulo(haste, "RECEBIMENTO", Vector3(0.55, 3.55, 0.08), 72, Color.WHITE, false)
 	_sombra_contato(t, 3.0, 6.6, 0.5, Vector3(0, 0, -0.45))
+	_trocar_caminhao_doca(t)
 
 
 func _montar_portaria() -> void:
@@ -1596,8 +1639,6 @@ func _montar_mesa_conferencia() -> void:
 		_caixa_mesh(m, p, Vector3(0.09, 0.88, 0.09), Color("#5a6b7a"))
 	_modelo_sobre_molde("mesa-conferencia", m, Vector3.ZERO, 0.95, 0.0)
 	_sombra_contato(m, 2.8, 1.8, 0.4)
-	_carregar_modelo("impressora-etiquetas", m, Vector3(-0.92, 0.93, -0.38), 0.32, 24.0)
-	_carregar_modelo("leitor-codigo-barras", m, Vector3(-0.55, 0.93, 0.42), 0.2, -30.0)
 	# Prancheta com a nota fiscal
 	var prancheta := Node3D.new()
 	prancheta_mesa = prancheta
@@ -1618,7 +1659,7 @@ func _montar_zona_divergencia() -> void:
 	_caixa_mesh(z, Vector3(0, 0.02, 0), Vector3(1.7, 0.04, 1.7), COR_VERMELHO)
 	_carregar_modelo("palete-madeira", z, Vector3(0, 0.04, 0), 0.16, 3.0)
 	_carregar_modelo("cone-seguranca", self, Vector3(-4.15, 0, 0.45), 0.55, 0.0)
-	_placa("DIVERGÊNCIAS", Vector3(-3.1, 1.75, -1.25), COR_VERMELHO)
+	_placa("DIVERGÊNCIAS", Vector3(-3.1, 1.15, -1.25), COR_VERMELHO)  # baixa, para não tampar o quadro
 	_sombra_contato(z, 2.1, 2.1, 0.42, Vector3(0, 0.055, 0))
 
 
@@ -1628,7 +1669,6 @@ func _montar_terminal() -> void:
 	t.rotation_degrees = Vector3(0, -18, 0)
 	add_child(t)
 	_caixa_mesh(t, Vector3(0, 0.55, 0), Vector3(0.85, 1.1, 0.55), Color("#5a6b7a"))
-	_modelo_sobre_molde("terminal-computador", t, Vector3(0, 0, -0.08), 1.55, 180.0)
 	_sombra_contato(t, 1.4, 1.2, 0.4)
 	var tela := Node3D.new()
 	tela.position = Vector3(0, 1.45, 0.1)
@@ -1672,6 +1712,57 @@ func _rotulo_fachada(texto: String, pos: Vector3, tamanho: int, cor: Color) -> L
 	l.rotation_degrees = Vector3(0, 180, 0)  # frente virada p/ o drone (-Z)
 	l.outline_size = 0
 	return l
+
+
+func _caminhao_visual(pai: Node, cor_cabine: Color) -> Node3D:
+	# Claude (01/01/2027): caminhão modelado, no lugar do que aparecia
+	# amassado no vídeo. Sem o arquivo, entra o molde em blocos.
+	var modelo := _carregar_modelo("caminhao-bau-novo", pai, Vector3.ZERO, 3.25)
+	if modelo == null:
+		return _caminhao_molde(pai, cor_cabine)
+	var malhas: Array = []
+	_coletar_malhas(modelo, malhas)
+	for mi in malhas:
+		var malha := (mi as MeshInstance3D).mesh
+		for i in range(malha.get_surface_count()):
+			var mat := malha.surface_get_material(i)
+			if mat is StandardMaterial3D and mat.resource_name == "Pintura":
+				var pintura := mat.duplicate() as StandardMaterial3D
+				pintura.albedo_color = cor_cabine
+				(mi as MeshInstance3D).set_surface_override_material(i, pintura)
+	_sombra_contato(modelo, 3.2, 8.0, 0.48)
+	return modelo
+
+
+func _trocar_caminhao_doca(t: Node3D) -> void:
+	# Claude (01/01/2027): põe o caminhão modelado no nó da missão. As
+	# portas continuam as do jogo, porque são elas que abrem na doca.
+	var caminho := "res://modelos/caminhao-doca.glb"
+	if not ResourceLoader.exists(caminho):
+		return
+	var recurso: Resource = load(caminho)
+	if not (recurso is PackedScene):
+		return
+	for filho in t.get_children():
+		if filho != porta_bau_esq and filho != porta_bau_dir:
+			(filho as Node3D).visible = false
+	var modelo: Node3D = (recurso as PackedScene).instantiate()
+	modelo.rotation_degrees = Vector3(0, 180, 0)
+	modelo.position = Vector3(0, 0, -1.92)  # traseira no mesmo lugar de antes
+	t.add_child(modelo)
+	_sombra_contato(t, 3.2, 7.6, 0.45, Vector3(0, 0, -1.6))
+	for porta in [porta_bau_esq, porta_bau_dir]:
+		(porta as Node3D).position.y = 1.82
+		(porta as Node3D).scale.y = 0.86
+		var folha := (porta as Node3D).get_child(0) as MeshInstance3D
+		(folha.mesh as BoxMesh).material = _material(COR_BAU)
+		((porta as Node3D).get_child(1) as Node3D).visible = false
+	rodas.clear()
+	var malhas: Array = []
+	_coletar_malhas(modelo, malhas)
+	for mi in malhas:
+		if str((mi as Node).name).begins_with("Roda"):
+			rodas.append(mi)
 
 
 func _caminhao_molde(pai: Node, cor_cabine: Color) -> Node3D:
@@ -1779,21 +1870,15 @@ func _montar_fachada_menu() -> void:
 				COR_AMARELO if j % 2 == 0 else Color("#263238"))
 	# Caminhões alinhados nas docas: GLB nas pontas + molde no meio-esquerda
 	for pos_glb in [Vector3(-10, 0, -8.6), Vector3(10, 0, -8.6)]:
-		var glb_parado := _carregar_modelo("caminhao-bau", fachada_menu, pos_glb, 3.25, 180.0)
-		if glb_parado:
-			_dessaturar_modelo(glb_parado)
-			_sombra_contato(glb_parado, 3.4, 7.6, 0.48)
-	var molde_parado := _caminhao_molde(fachada_menu, COR_TEAL)
+		var parado := _caminhao_visual(fachada_menu, COR_BAU)
+		parado.position = pos_glb
+		parado.rotation_degrees = Vector3(0, 180, 0)
+	var molde_parado := _caminhao_visual(fachada_menu, COR_TEAL)
 	molde_parado.position = Vector3(-5, 0, -8.6)
 	molde_parado.rotation_degrees = Vector3(0, 180, 0)
 	# Caminhão GLB animado: entra, dá ré na doca central, sai (loop 30 s).
 	# Se o GLB não carregar, entra um molde no lugar (nunca fica vazio).
-	var animado_glb := _carregar_modelo("caminhao-bau", fachada_menu, Vector3(-24, 0, -17), 3.25, 90.0)
-	if animado_glb == null:
-		animado_glb = _caminhao_molde(fachada_menu, laranja)  # molde já traz blob
-	else:
-		_dessaturar_modelo(animado_glb)
-		_sombra_contato(animado_glb, 3.4, 7.6, 0.48)
+	var animado_glb := _caminhao_visual(fachada_menu, laranja)
 	caminhoes_menu.append({"no": animado_glb, "duracao": 30.0, "desloc": 0.0, "chaves": [
 		[0.0, Vector3(-24, 0, -17), 90.0], [6.0, Vector3(-6, 0, -17), 90.0],
 		[8.5, Vector3(0, 0, -15.5), 90.0], [10.5, Vector3(0, 0, -13.8), 180.0],
@@ -1801,7 +1886,7 @@ func _montar_fachada_menu() -> void:
 		[22.5, Vector3(0, 0, -14.2), 180.0], [24.5, Vector3(7, 0, -16.5), 90.0],
 		[30.0, Vector3(24, 0, -16.5), 90.0]]})
 	# Molde animado: sai da doca 04, circula e volta de ré (loop 26 s)
-	var molde_animado := _caminhao_molde(fachada_menu, COR_AZUL)
+	var molde_animado := _caminhao_visual(fachada_menu, COR_AZUL)
 	caminhoes_menu.append({"no": molde_animado, "duracao": 26.0, "desloc": 7.0, "chaves": [
 		[0.0, Vector3(5, 0, -8.6), 180.0], [4.0, Vector3(5, 0, -8.6), 180.0],
 		[7.5, Vector3(5, 0, -14.2), 180.0], [9.5, Vector3(10, 0, -16.5), 90.0],
@@ -1809,7 +1894,7 @@ func _montar_fachada_menu() -> void:
 		[20.0, Vector3(-3, 0, -20.5), 90.0], [22.0, Vector3(3.5, 0, -15.0), 150.0],
 		[24.0, Vector3(5, 0, -13.6), 180.0], [26.0, Vector3(5, 0, -8.6), 180.0]]})
 	# Molde de passagem pela rua do pátio (loop 22 s, sentido contrário)
-	var molde_rua := _caminhao_molde(fachada_menu, Color("#6b5a7a"))
+	var molde_rua := _caminhao_visual(fachada_menu, Color("#6b5a7a"))
 	caminhoes_menu.append({"no": molde_rua, "duracao": 22.0, "desloc": 3.0, "chaves": [
 		[0.0, Vector3(25, 0, -23.5), -90.0], [22.0, Vector3(-25, 0, -23.5), -90.0]]})
 	# Empilhadeira ambiente do pátio (molde) indo e voltando com palete
@@ -1949,15 +2034,16 @@ func _montar_menu_objetos() -> void:
 	# (Placas grandes de setor ficam em _montar_cenario.)
 
 
-func _painel(pos: Vector3, largura: float, altura: float, alfa := 0.78) -> Node3D:
+func _painel(pos: Vector3, largura: float, altura: float, _alfa := 0.78) -> Node3D:
 	# Painel translúcido: a doca animada aparece atrás (sem bloco opaco).
 	var p := Node3D.new()
 	p.position = pos
 	add_child(p)
 	var cor := COR_PAINEL
-	# Claude (01/01/2027): fundo quase opaco, para os caminhões em movimento
-	# não aparecerem atrás das letras do menu.
-	cor.a = maxf(alfa, 0.94)
+	# Claude (01/01/2027): fundo opaco. No vídeo do teste, painel e botões
+	# transparentes se embaralhavam: botão sumia atrás do fundo e a
+	# lâmpada do teto aparecia por cima do menu de pausa.
+	cor.a = 1.0
 	_caixa_mesh(p, Vector3(0, 0, -0.04), Vector3(largura, altura, 0.06), cor)
 	return p
 
@@ -2076,8 +2162,9 @@ func _montar_paineis() -> void:
 
 	# Sobre / créditos
 	painel_sobre = _painel(Vector3(0, 1.62, 1.0), 2.6, 2.4)
-	_rotulo(painel_sobre, "ℹ SOBRE O JOGO — v3.1", Vector3(0, 1.02, 0.03), 58, Color("#ffe082"), false)
-	_rotulo(painel_sobre, "Jogo 3D de recebimento de mercadorias:\nnota fiscal, autorização, conferência\ncaixa por caixa, lançamento e estoque.\n\nLíder de projeto e autor da ideia:\nDavid, aluno Senac (Técnico em Logística)\nProdução Muse — departamentos:\ndireção criativa, design/modelagem,\nambiente, programação, enredo,\náudio e testes. Arte 100% original.\n\n⚠ AVISO: jogo desenvolvido com intenção\neducativa para o curso de Logística do\nSenac. Não é para venda — a venda é\nproibida. Feito por uma equipe pequena\npara contribuir com o curso.", Vector3(0, -0.14, 0.03), 36, COR_TEXTO, false)
+	_rotulo(painel_sobre, "SOBRE O JOGO", Vector3(0, 1.0, 0.03), 58, Color("#ffe082"), false)
+	# Claude (01/01/2027): texto encurtado. No vídeo ele cobria o VOLTAR.
+	_rotulo(painel_sobre, "Recebimento de mercadorias em VR\n\nAutor da ideia e líder do projeto:\nDavid, aluno Senac (Técnico em Logística)\nDesenvolvimento: Muse e Claude\n\nJogo educativo do curso de Logística\ndo Senac. Venda proibida.", Vector3(0, 0.12, 0.03), 38, COR_TEXTO, false)
 	_botao(painel_sobre, "↩ VOLTAR", Vector3(0, -1.0, 0.06), "voltar_menu", COR_VERDE, 1.1)
 	painel_sobre.visible = false
 
@@ -2141,8 +2228,8 @@ func _montar_paineis() -> void:
 func _montar_item_visual(id: String, pai: Node, altura: float) -> Node3D:
 	var no := Node3D.new()
 	pai.add_child(no)
-	if _carregar_modelo(id, no, Vector3(0, -altura / 2.0, 0), altura, 0.0):
-		return no
+	# Claude (01/01/2027): os modelos gerados dos itens vinham deitados,
+	# gigantes e com a textura embaralhada. Ficam os desenhados por código.
 	match id:
 		"estilete":
 			_caixa_mesh(no, Vector3(0, 0, 0), Vector3(0.035, 0.15, 0.055), COR_AMARELO)
@@ -2434,10 +2521,10 @@ func _salvar_config() -> void:
 
 
 func _mao_pode_interagir(mao: XRController3D) -> bool:
-	# Mão dominante: direita (0), esquerda (1) ou ambas (2 = qualquer uma).
-	if mao_dominante == 2:
-		return true
-	return mao == (mao_esq if mao_dominante == 1 else mao_dir)
+	# Claude (01/01/2027): as duas mãos apontam e pegam. As duas mostravam
+	# laser, mas só uma clicava, e isso parecia botão quebrado. A mão
+	# dominante continua decidindo o teleporte e o lado da pochete.
+	return mao != null
 
 
 func _mao_teleporte() -> XRController3D:
@@ -2569,8 +2656,8 @@ func _todos_paineis() -> Array:
 
 
 func _abrir_pausa() -> void:
-	if pausado or transicao_fade:
-		return
+	if pausado or transicao_fade or etapa == 0 or etapa == 10:
+		return  # no menu principal não há partida para pausar
 	pausado = true
 	# Claude (01/01/2027): registra o que já está apertado ao abrir. Sem
 	# isso, o mesmo toque no botão de menu abria e fechava a pausa no
@@ -3002,6 +3089,8 @@ func _esconder_paineis() -> void:
 	painel_final.visible = false
 	if painel_pergunta:
 		painel_pergunta.visible = false
+	if painel_config:
+		painel_config.visible = false
 
 
 func _definir_menu_visivel(visivel: bool) -> void:
@@ -3219,24 +3308,17 @@ func _aplicar_graficos() -> void:
 	# Leve prioriza fluidez; alto capricha no anti-aliasing e liga a sombra
 	# suave do sol (e a da omni da doca). Omnis quentes sem sombra nos
 	# níveis leve/médio; nada piscando em nível nenhum.
-	match grafico_nivel:
-		0:
-			# Fase 1: MSAA 2x é quase grátis em GPU tile-based sem
-			# efeitos multi-passe; escala 0.85 mantém a fluidez.
-			get_viewport().msaa_3d = Viewport.MSAA_2X
-			get_viewport().scaling_3d_scale = 0.85
-		1:
-			get_viewport().msaa_3d = Viewport.MSAA_2X
-			get_viewport().scaling_3d_scale = 1.0
-		2:
-			get_viewport().msaa_3d = Viewport.MSAA_4X
-			get_viewport().scaling_3d_scale = 1.0
+	# Claude (01/01/2027): no vídeo, a imagem começou a tremer ao ligar o
+	# nível Alto e parou ao voltar para Leve, sinal de sobrecarga. Os três
+	# níveis agora mudam só nitidez e luzes, sem sombra em tempo real.
+	get_viewport().msaa_3d = Viewport.MSAA_2X
+	get_viewport().scaling_3d_scale = [0.85, 0.92, 1.0][grafico_nivel]
 	if luz_sol:
-		luz_sol.shadow_enabled = grafico_nivel >= 2
+		luz_sol.shadow_enabled = false
 	for i in range(luzes_omni.size()):
 		var omni: OmniLight3D = luzes_omni[i]
 		omni.visible = grafico_nivel >= 1 or i < 2
-		omni.shadow_enabled = grafico_nivel >= 2 and i == 0
+		omni.shadow_enabled = false
 	if poeira_doca:
 		poeira_doca.visible = grafico_nivel >= 1
 		poeira_doca.emitting = grafico_nivel >= 1
@@ -3391,7 +3473,7 @@ func _descarregar() -> void:
 		var destino: Vector3 = c["pos_fila"]
 		tw.tween_callback(func() -> void:
 			no.visible = true
-			no.global_position = Vector3(-2.9, 1.05, -3.1)
+			no.global_position = Vector3(-2.9, 1.25, -3.1)
 			_tocar("caixa", -10.0))
 		tw.tween_property(no, "global_position", destino, tempo_caixa)
 		tw.tween_interval(0.02)
@@ -3546,8 +3628,7 @@ func _ao_clicar_botao(id: String) -> void:
 				_ancorar_painel(painel_pausa)
 				painel_pausa.visible = true
 			else:
-				rotulo_opcoes.text = _texto_opcoes()
-				painel_opcoes.visible = true
+				_mostrar_menu()
 			_tocar("clique")
 			return
 		"pausa_reiniciar":
@@ -3681,10 +3762,13 @@ func _ao_clicar_botao(id: String) -> void:
 			_atualizar_painel_projecao()
 			_tocar("clique")
 		"opcoes":
+			# Claude (01/01/2027): abre direto as configurações. O painel
+			# intermediário tinha botões sobrepostos e repetia as opções.
 			_esconder_paineis()
-			rotulo_opcoes.text = _texto_opcoes()
-			_ancorar_painel(painel_opcoes)
-			painel_opcoes.visible = true
+			config_origem = "opcoes"
+			_atualizar_config_ui()
+			_ancorar_painel(painel_config)
+			painel_config.visible = true
 			_tocar("clique")
 		"sobre":
 			_esconder_paineis()
@@ -4415,10 +4499,16 @@ func _atualizar_raios() -> void:
 		var mao: XRController3D = par[0]
 		var raio: MeshInstance3D = par[1]
 		raio.visible = (etapa != 0 and etapa != 10) or _mao_pode_interagir(mao)
-		var alvo := _mirar(mao)
+		var batida := _mirar_resultado(mao)
 		var comprimento := 3.2
-		if alvo:
-			comprimento = mao.global_position.distance_to(alvo.global_position)
+		var ponto: MeshInstance3D = pontos_mira[mao]
+		ponto.visible = batida.has("collider")
+		if batida.has("collider"):
+			# O laser termina onde encosta, com uma bolinha. Antes o tamanho
+			# vinha do centro do alvo, e ele atravessava os botões.
+			var alvo: Area3D = batida["collider"]
+			comprimento = maxf(mao.global_position.distance_to(batida["position"]), 0.05)
+			ponto.position = Vector3(0, 0, -comprimento)
 			if _mao_pode_interagir(mao):
 				if alvo.has_meta("realce"):
 					alvo_botao = alvo.get_meta("realce")

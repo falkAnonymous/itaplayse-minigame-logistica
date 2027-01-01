@@ -63,11 +63,16 @@ PY
 # Claude (01/01/2027): leva a luva modelada para o jogo atual e importa.
 # Sem os arquivos, o jogo usa a mão anterior.
 LUVA="$BASE/novo-jogo/jogo/assets/kit-escala"
+mkdir -p "$BASE/jogo/modelos"
 for lado in direita esquerda; do
   if [ -f "$LUVA/mao-$lado.glb" ]; then
-    mkdir -p "$BASE/jogo/modelos"
     cp "$LUVA/mao-$lado.glb" "$BASE/jogo/modelos/mao-luva-$lado.glb"
   fi
+done
+# Caminhões e prateleiras modelados, no lugar dos deformados.
+for modelo in caminhao-bau-novo caminhao-doca rack-cheio; do
+  origem="$BASE/novo-jogo/jogo/assets/caminhao-e-racks/$modelo.glb"
+  if [ -f "$origem" ]; then cp "$origem" "$BASE/jogo/modelos/$modelo.glb"; fi
 done
 "$GODOT" --headless --path "$BASE/jogo" --import || true
 
