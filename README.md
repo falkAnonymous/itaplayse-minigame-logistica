@@ -164,3 +164,122 @@ programação, áudio e fluxo). Arquivos binários — o APK instalável, os
 bibliotecas do plugin OpenXR — não estão versionados aqui; o APK
 pronto para instalar no Quest vai como **Release manual** do GitHub
 (ou distribuído separadamente).
+
+
+> Atualização 28/12/2026: menu/abertura do Quest com painéis translúcidos (alfa 0,42), logo transparente maior e botões semitransparentes — a doca animada aparece atrás, sem bloco opaco. APK Quest regerado e assinado.
+
+> Atualização 29/12/2026 (v2.2 Quest): APK regerado com entregador dando
+> espaço após a nota e na descarga, colisões simples no analógico/teleporte,
+> menu translúcido na frente dos objetos interativos, fila de caixas fora
+> da mesa e correção da direção do analógico. Assinado debug, versionCode 3.
+
+> Atualização 29/12/2026 (v2.3 Quest, versionCode 4): após o primeiro teste
+> real no Quest 3 do David (menu, gatilho, mãozinhas e Apresentação até a
+> etapa 5/6 funcionando), limpeza da poluição visual: objetos interativos
+> do menu e técnico somem durante a missão; placas menores, fixas em
+> parede/estrutura com postes (sem billboard flutuando) e LOD por
+> distância; HUD de etapa menor, mais longe e com quebra de linha; painéis
+> de nota/terminal/final menores e um de cada vez; técnico afastado.
+> APK assinado debug, instala por cima.
+
+> Atualização 29/12/2026 (v2.4 Quest, versionCode 5): após a segunda
+> gravação real (etapas 2→3→4 concluídas, ~3 min preso na etapa 2),
+> mãos/braços bem menores (escala 0,52, antebraço curto, mais baixas);
+> nota fiscal menor tipo prancheta com botão CONFERI A NOTA verde grande,
+> pulsante e área de clique maior em todos os botões; guia visual da
+> etapa (anel+seta amarelos pulsantes sobre o objeto a acionar:
+> entregador, botão da nota, poste, caixa, terminal, vão da prateleira);
+> diálogo do entregador menor, uma vez só e some em 6 s; aviso de
+> passthrough só dentro de Opções, quando ele pede; placas menores
+> (0,85×0,22) com LOD mais agressivo de perto (some a menos de 2,2 m,
+> placa inteira). APK assinado debug, instala por cima.
+
+> Atualização 29/12/2026 (v2.5 Quest, versionCode 6): a partir das FALAS
+> do David nos dois vídeos de teste (transcrição em
+> `transcricoes-teste-quest.md`): sem texto fixo no rosto (objetivo no
+> quadro de etapas do galpão + HUD no pulso esquerdo); mão natural de
+> luva escura com faixa refletiva, dedos de 3 falanges e orientação de
+> pegada com o controle reto (render `maos-v25-preview.png`); entregador
+> entrega a prancheta e a nota abre fixa nela; lançamento na tela do
+> computador fixo; galpão grande com racks, empilhadeira e funcionário
+> trabalhando; haste externa com placa RECEBIMENTO; portas do baú
+> fechadas no início e caminhão sai da doca após descarregar; permissão
+> RECORD_AUDIO declarada e manifesto limpo para a gravação do Quest
+> funcionar (gráfico padrão leve). APK assinado debug, instala por cima.
+
+## Versão 3.0 (29/12/2026) — mapa maior, 3D de verdade, inventário e partida procedural
+
+- **Mapa expandido**: Quest com galpão x=±11, fundo z=10,5, altura 6 m (8 racks com corredores, separação, escritório de vidro, despacho, doca larga); Android x=±8,6, fundo z=7,6, altura 5,2 m. Placas de setor fixas no mundo (RECEBIMENTO, CONFERÊNCIA, ARMAZENAGEM, SEPARAÇÃO, DESPACHO, ESCRITÓRIO).
+- **Modelos 3D Hyper3D** (30 itens gerados com créditos do David, otimizados de 482 MB para ~31 MB: decimados, texturas 512–1024 px, sem quantização KHR porque o Godot 4.3 não lê) por cima do molde pixelado: empilhadeira e transpalete animados, caminhões, entregador, funcionário, caixas, palete, esteira, terminal, mesa, cancela, cone, engradado, extintor, escada, filme stretch, impressora de etiquetas, grade de doca, carrinho de carga e itens de inventário. Originais em `assets-hyper3d/` (com `MANIFESTO.md`), otimizados em `modelos-otimizados/` e copiados para `jogo/modelos/` e `android/jogo/modelos/`.
+- **Mãos do funcionário** em 3D (esquerda/direita separadas do par gerado) no Quest e no FPS Android, com punho/manga/HUD de pulso mantidos.
+- **Iluminação**: sol quente entrando pela doca (sombra suave só no gráfico alto), 3 luzes quentes sem sombra (doca/conferência/estoque), luminárias emissivas, contraste/saturação leves. Qualidade leve/média/alta e automática respeitadas.
+- **Menu principal panorâmico 3D**: vista de drone da fachada laranja Itaplayse, docas com caminhões alinhados entrando/saindo/dando ré; Jogar, Apresentação (curta), Opções, Sobre, Sair.
+- **Tutorial**: ao clicar Jogar, painel futurístico pergunta se quer tutorial (NÃO amarelo / SIM branco); tutorial jogável guiado (andar, pochete, nota) ou direto pra partida.
+- **Partida procedural ~25 min**: 5 ondas com caixas subindo de 5 em 5 até 25, entregadores com roupas sem repetir, diálogos variados, eventos aleatórios (divergência, avaria, falta, troca), semente nova a cada Jogar, tela de resultado no fim.
+- **Inventário pochete diegético**: pochete lateral com zíper (Quest: mão perto/palma pra cima/botão; Android: botão POCHETE), 6 itens (estilete, caneta, prancheta, nota fiscal, leitor, fita) com bônus de uso, sem bloquear a missão.
+- **Pausa e configurações**: botão de menu do controle esquerdo (Quest) / botão PAUSA (Android) pausa de verdade; sliders de áudio (geral/música/efeitos/vozes) salvos, mão dominante direita/esquerda/ambas, teleporte/analógico, vinheta de conforto, sentado/em pé, gráficos. Menu ancorado no mundo, não gruda na cabeça.
+- **Sobre/créditos**: aviso de intenção educativa para o curso de Logística do Senac, não é para venda e a venda é proibida.
+- APKs: Quest `ItaplayseMinigameLogistica.apk` (~73 MB) e Android `android/ItaplayseMinigameLogistica-Android.apk` (~87 MB), assinados e verificados. Capturas em `capturas-v3/`.
+
+## Versão 3.1 (30/12/2026) — Fase 1 do upgrade visual (referência de técnica: Road to Vostok)
+
+Análise completa em `analise-road-to-vostok/RELATORIO.md`. Nada copiado do
+jogo de referência; texturas 100% originais procedurais nossas
+(`texturas-fase1/`, script gerador com seed fixa). Backup da v3 em
+`backup-v3-2026-12-30/` (projetos + APKs, rollback).
+
+- **Grade dessaturado**: céu/ambient azul-acinzentados, tonemapping ACES
+  com exposição manual, saturação 0,82 (era 1,12 no Quest), contraste
+  1,04, cores da cena dessaturadas mantendo legibilidade da sinalização.
+  Glow desligado explicitamente; nada de DOF/blur/fog volumétrica no Quest.
+- **Texturas com sujeira/desgaste assados no albedo**: parede do galpão
+  (rodapé sujo na base), piso de concreto com juntas/óleo/marcas, fachada,
+  asfalto do pátio/rua, papelão sujo com etiqueta genérica, madeira de
+  palete gasta. Mipmaps ligados + filtro linear (antes: nearest sem
+  mipmaps, textura tremia ao longe). Caminhões GLB dessaturados
+  (material duplicado por instância) — fim do branco estourado.
+- **Sombras de contato falsas** (blob gradiente) sob empilhadeira,
+  transpalete, entregador, caminhões, racks, mesas, paletes, caixas da
+  fila e personagens; AO assado em rodapés e base dos racks.
+- **Atmosfera barata**: fog leve de distância (density 0,004), poeira
+  flutuando no feixe da doca (90 partículas, desligada no gráfico leve),
+  halo fake aditivo nas luminárias.
+- **Quest**: MSAA 2× também no leve (escala 0,85), foveated rendering
+  nível alto + dinâmico no `project.godot`. **Android**: MSAA 2× na
+  média/alta, poeira ligada média/alta.
+- Versões internas: Quest versionCode 7 / "3.1", Android versionCode 2 /
+  "3.1" — instalam por cima da v3 (mesma chave). APKs ~80 MB (Quest) e
+  ~94 MB (Android), assinados e verificados com apksigner.
+- Capturas antes/depois (Android, mesmos ângulos) em `capturas-fase1/`
+  (menu, galpão, doca, pochete + comparativos).
+- Validação: import headless dos dois projetos sem SCRIPT ERROR, 5 testes
+  lógicos do Android OK. **Pendente teste real**: FPS/conforto no Quest 3
+  (grade, fog, poeira, foveação, profiler) e desempenho no realme C71.
+
+## Versão 3.2 (30/12/2026) — só Android: controles estilo Free Fire/PUBG e mini mapa
+
+- **Analógico de andar** estilo Free Fire/PUBG: manche que segue o dedo
+  e correr ao empurrar até o fim.
+- **Botões só com ícone**, sem legenda escrita (interagir, pegar/soltar,
+  abrir, lacrar, entregar/guardar, devolver, reler nota, pochete,
+  pausa) — ícones originais gerados por
+  `android/ferramentas/gerar_icones_hud.py`.
+- **Mini mapa** com setores, posição/cone de visão e marcador de
+  objetivo; expansível ao tocar e customizável. No VR/Quest não há mini
+  mapa, de propósito.
+- Posições salvas de controle mantidas; instala por cima da v3.1.
+  **Pendente:** teste real no realme C71 do David.
+
+## Colaboração (a partir de 01/01/2027)
+
+Este repositório passou a ser o ponto de trabalho conjunto do David com
+dois assistentes: **Muse (Falkanonymous)**, que construiu o jogo até a
+v3.2, e o **Claude (Anthropic)**, que entra para revisar e corrigir
+erros. Protocolo, estado atual, erros conhecidos e como compilar:
+**`COLABORACAO.md`**. Resumo: trabalhar em branch, abrir PR em pt-BR
+descrevendo a mudança, não apagar o trabalho do outro e o David aprova
+antes de qualquer merge na `main`.
+
+O código-fonte em texto está todo aqui (Quest em `jogo/`, Android em
+`android/jogo/`). Os binários grandes (modelos `.glb`, texturas, áudios
+e APKs) ficam fora do Git — lista completa em `ASSETS_BINARIOS.md`.

@@ -1,0 +1,54 @@
+# Itaplayse Minigame Logística — Godot 4.3 (Quest + Android)
+# Binários grandes (modelos, texturas, áudios, APKs) não são versionados
+# neste repositório; ver ASSETS_BINARIOS.md para a lista completa.
+
+# Cache/importação do Godot
+.godot/
+**/.godot/
+*.uid
+
+# Builds e exports
+*.apk
+*.aab
+*.idsig
+export/
+exports/
+jogo/android/
+android/jogo/android/
+
+# Assets binários (ficam fora do Git; manifesto em ASSETS_BINARIOS.md)
+*.glb
+*.gltf
+*.png
+*.jpg
+*.jpeg
+*.webp
+*.ogg
+*.mp3
+*.wav
+
+# Backups e capturas locais
+backup-*/
+capturas-*/
+celular/
+assets-hyper3d/
+modelos-otimizados/
+texturas-fase1/
+recados/
+*.log
+
+# Segredos — nunca versionar
+.env
+.env.*
+*.keystore
+*.pem
+*.key
+credentials*
+*secret*
+
+# Sistema/editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+__pycache__/

@@ -95,8 +95,15 @@ with zipfile.ZipFile(aar) as z:
             (tools/"plugin-classes.jar").write_bytes(z.read(nome))
 m = dec/"AndroidManifest.xml"; s = m.read_text()
 # INTERNET: necessária para o servidor local do modo projeção (rede local)
+# RECORD_AUDIO: sem declarar, o Quest pode recusar gravar com microfone
+# dentro do app (gravação do sistema falhando/sem opção) — v2.5.
 s = s.replace('<uses-feature android:glEsVersion',
- '<uses-permission android:name="android.permission.INTERNET"/>\n    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>\n    <uses-feature android:glEsVersion', 1)
+ '<uses-permission android:name="android.permission.INTERNET"/>\n    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>\n    <uses-permission android:name="android.permission.RECORD_AUDIO"/>\n    <uses-feature android:glEsVersion', 1)
+# Remove permissao duplicada/quebrada que o export do Godot gera
+# (<uses-permission xmlns:n1="android" n1:name=.../>) — manifesto invalido
+# pode fazer o sistema recusar recursos como gravacao com microfone.
+import re as _re
+s = _re.sub(r'\s*<uses-permission xmlns:n1="android"[^>]*/>', '', s)
 s = s.replace('<uses-feature android:glEsVersion="0x00030000" android:required="true"/>',
  '<uses-feature android:glEsVersion="0x00030000" android:required="true"/>\n    <uses-feature android:name="android.hardware.vr.headtracking" android:required="true" android:version="1"/>')
 meta = ('<meta-data android:name="org.godotengine.plugin.v2.GodotOpenXRMeta" android:value="org.godotengine.openxr.vendors.meta.GodotOpenXRMeta"/>'

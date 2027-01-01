@@ -1,0 +1,33 @@
+; Engine configuration file.
+; Itaplayse Minigame Logística — versão Android (celular, 3D, joystick virtual)
+
+config_version=5
+
+[application]
+
+config/name="Itaplayse Minigame Logística"
+config/description="Jogo 3D de logística em português para celular: recebimento, conferência de nota fiscal e mercadoria, lançamento no sistema e guarda no estoque. Projeto Senac Itaperuna."
+run/main_scene="res://main.tscn"
+config/features=PackedStringArray("4.3", "GL Compatibility")
+config/icon="res://icon.png"
+
+[display]
+
+window/size/viewport_width=1280
+window/size/viewport_height=720
+window/stretch/mode="canvas_items"
+window/stretch/aspect="expand"
+window/handheld/orientation="landscape"
+
+[input_devices]
+
+pointing/emulate_touch_from_mouse=false
+pointing/emulate_mouse_from_touch=true
+
+[rendering]
+
+renderer/rendering_method="gl_compatibility"
+renderer/rendering_method.mobile="gl_compatibility"
+textures/vram_compression/import_etc2_astc=true
+environment/defaults/default_clear_color=Color(0.05, 0.1, 0.14, 1)
+anti_aliasing/quality/msaa_3d=0
