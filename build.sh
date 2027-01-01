@@ -60,6 +60,17 @@ for chave, valor in [("export/android/java_sdk_path", sys.argv[1]),
 p.write_text(s)
 PY
 
+# Claude (01/01/2027): leva a luva modelada para o jogo atual e importa.
+# Sem os arquivos, o jogo usa a mão anterior.
+LUVA="$BASE/novo-jogo/jogo/assets/kit-escala"
+for lado in direita esquerda; do
+  if [ -f "$LUVA/mao-$lado.glb" ]; then
+    mkdir -p "$BASE/jogo/modelos"
+    cp "$LUVA/mao-$lado.glb" "$BASE/jogo/modelos/mao-luva-$lado.glb"
+  fi
+done
+"$GODOT" --headless --path "$BASE/jogo" --import || true
+
 # --- 1) export base do Godot (sem Gradle/plugin; entra na etapa 2) ---
 cd "$BASE/jogo"
 cp export_presets.cfg /tmp/preset.bak

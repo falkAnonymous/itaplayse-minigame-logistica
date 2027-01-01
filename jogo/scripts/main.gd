@@ -98,6 +98,11 @@ var luz_sol: DirectionalLight3D
 var luzes_omni: Array = []  # OmniLight3D quentes (doca/conferência/estoque)
 var retangulos_solidos: Array = []  # Rect2 XZ dos racks/setores novos
 var mao_glb := {}  # mão -> nó externo do visual GLB (se houver arquivo)
+var mao_anim := {}  # mão -> AnimationPlayer da luva articulada
+# Claude (01/01/2027): no teste real o David achou a mão pequena demais.
+# 1.0 = 19 cm do punho à ponta do dedo; 1.1 dá cerca de 21 cm, tamanho de
+# mão com luva de trabalho. Para ajustar o tamanho, mude só este número.
+const ESCALA_LUVA := 1.1
 var pochete: Node3D
 var pochete_tampa: Node3D
 var pochete_aberta := false
@@ -731,7 +736,7 @@ func _montar_mao(tracker: String) -> XRController3D:
 	# Mapeamos os eixos para o espaço do visual procedural: dedos -> -Z
 	# (frente), palma -> para dentro (-sinal em X). Punho/manga/HUD acima
 	# continuam; sem o arquivo, a mão procedural articulada segue intacta.
-	if _tentar_mao_glb(mao, visual, esquerda, sinal):
+	if _tentar_luva(mao, visual, esquerda, sinal) or _tentar_mao_glb(mao, visual, esquerda, sinal):
 		dedos[mao] = []
 		mao.button_pressed.connect(_ao_apertar_botao.bind(mao))
 		mao.button_released.connect(_ao_soltar_botao.bind(mao))
@@ -800,6 +805,38 @@ func _montar_mao(tracker: String) -> XRController3D:
 	return mao
 
 
+func _tentar_luva(mao: XRController3D, visual: Node3D, esquerda: bool, sinal: float) -> bool:
+	# Claude (01/01/2027): luva modelada em escala real, com dedos que
+	# fecham de verdade. Sem o arquivo, valem as mãos anteriores.
+	var caminho := "res://modelos/mao-luva-" + ("esquerda" if esquerda else "direita") + ".glb"
+	if not ResourceLoader.exists(caminho):
+		return false
+	var recurso: Resource = load(caminho)
+	if not (recurso is PackedScene):
+		return false
+	# Punho, manga e faixa antigos somem: a luva já traz os dela. O painel
+	# do pulso é Node3D, então continua visível.
+	for filho in visual.get_children():
+		if filho is MeshInstance3D:
+			(filho as MeshInstance3D).visible = false
+	# A luva vem com a palma para baixo; o giro em Z vira a palma para
+	# dentro e o polegar para cima, como na mão anterior. A origem dela é
+	# no punho, por isso recua para o centro da mão ficar no controle.
+	var luva := Node3D.new()
+	luva.rotation_degrees = Vector3(0, 0, -90.0 * sinal)
+	luva.scale = Vector3.ONE * ESCALA_LUVA
+	luva.position = Vector3(0, 0, 0.083 * ESCALA_LUVA)
+	visual.add_child(luva)
+	var instancia: Node = (recurso as PackedScene).instantiate()
+	luva.add_child(instancia)
+	var animador := instancia.find_child("AnimationPlayer", true, false) as AnimationPlayer
+	if animador and animador.has_animation("pegar"):
+		mao_anim[mao] = animador
+		if animador.has_animation("aberta"):
+			animador.play("aberta")
+	return true
+
+
 func _tentar_mao_glb(mao: XRController3D, visual: Node3D, esquerda: bool, sinal: float) -> bool:
 	var caminho := "res://modelos/mao-" + ("esquerda" if esquerda else "direita") + ".glb"
 	if not ResourceLoader.exists(caminho):
@@ -833,6 +870,13 @@ func _tentar_mao_glb(mao: XRController3D, visual: Node3D, esquerda: bool, sinal:
 
 
 func _fechar_mao(mao: XRController3D, fechada: bool) -> void:
+	if mao_anim.has(mao):
+		var animador: AnimationPlayer = mao_anim[mao]
+		if fechada:
+			animador.play("pegar")
+		else:
+			animador.play_backwards("pegar")
+		return
 	if mao_glb.has(mao):
 		# Com GLB não há dedos articulados: leve giro + encolhida simula pegar.
 		var externo: Node3D = mao_glb[mao]
