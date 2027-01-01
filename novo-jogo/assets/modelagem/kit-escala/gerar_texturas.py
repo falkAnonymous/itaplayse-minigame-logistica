@@ -58,6 +58,9 @@ veio = ruido(2.2, 60)
 faixa = np.sin(y * 9 + ruido(2, 5) * 1.1)
 poros = np.clip(ruido(9, 190) - 1.2, 0, None)
 salvar_cor("madeira", (182, 145, 100), cinza(veio * 8 + faixa * 7 - poros * 26 + ruido(3, 3) * 5, (1, .92, .8)))
+# Palete de avaria: a mesma madeira com tinta vermelha gasta
+tinta = cinza(veio * 5 + faixa * 4 - poros * 20, (1, .5, .45)) + cinza(np.clip(ruido(14, 60) - 1.5, 0, 1), (20, 60, 42))
+salvar_cor("madeira_vermelha", (162, 38, 32), tinta)
 salvar_normal("madeira", veio * .4 + faixa * .3 - poros, .25)
 
 # Metal pintado: casca de laranja leve e desgaste discreto

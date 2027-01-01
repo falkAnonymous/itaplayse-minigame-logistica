@@ -13,7 +13,7 @@ import bmesh
 from mathutils import Matrix, Quaternion, Vector
 
 AQUI = pathlib.Path(__file__).resolve().parent
-SAIDA = AQUI.parents[1] / "projeto/assets/kit-escala"
+SAIDA = AQUI.parents[2] / "jogo/assets/kit-escala"
 TAM = 1024
 
 # nome: (base x, y, z), ângulo de abertura, comprimentos das 3 falanges, raio

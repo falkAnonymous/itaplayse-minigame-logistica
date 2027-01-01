@@ -67,13 +67,12 @@ Isso muda o jeito de trabalhar:
 
 ---
 
-## 2. Decisão de engine — recomendação: Godot 4 (3D, OpenXR)
+## 2. Decisão de engine — Godot 4 (3D, OpenXR), confirmado pelo David
 
 O David cogitou **Unreal** (com Blender modelando tudo). O parecer do
-Muse, registrado aqui para o Claude e o David avaliarem, é:
-**projeto novo e limpo em Godot 4 3D de verdade**, não Unreal. A
-decisão final é do David, com o Claude — mas a recomendação técnica
-registrada é Godot, pelos motivos abaixo.
+Muse foi **projeto novo e limpo em Godot 4 3D de verdade**, não
+Unreal, pelos motivos abaixo. **Decisão confirmada pelo David em
+01/01/2027: Godot 4, com visual realista leve** (ver seção 9).
 
 ### Por que o jogo atual tem problemas (e por que não é culpa do Godot)
 
@@ -297,13 +296,13 @@ Vale **o mesmo protocolo do `COLABORACAO.md`**, sem exceção:
 - **Ninguém apaga nem desfaz o trabalho do outro** sem conversar
   antes; histórico não se reescreve; sem merge silencioso.
 - **Nenhum segredo no repo** (chave, token, senha, `.env`).
-- Binários grandes (GLB, texturas, APK) seguem a limitação já
-  conhecida: o código e a documentação vivem no Git; os binários
-  vivem no ambiente de build e são distribuídos ao David por link
-  direto/Release, até o David decidir por Git LFS ou outra solução
-  (ver `ASSETS_BINARIOS.md` e `COLABORACAO.md`, seção 3). Quem
-  modelar registra no PR quais binários novos existem e onde estão,
-  para o build não ficar órfão.
+- **Binários pequenos são versionados no Git**, dentro de
+  `novo-jogo/` (decisão do David, 01/01/2027), com registro de
+  autoria/licença. Binários grandes (GLB pesados, texturas, APK)
+  seguem fora: vivem no ambiente de build e são distribuídos ao
+  David por link direto/Release (ver `ASSETS_BINARIOS.md` e
+  `COLABORACAO.md`, seção 3). Quem modelar registra no PR quais
+  binários novos existem e onde estão, para o build não ficar órfão.
 
 ---
 
@@ -370,26 +369,30 @@ decisão do David.
 
 ---
 
-## 9. Decisões
+## 9. Decisões do David
 
-### Já decididas pelo David (01/01/2027)
+**Decididas e confirmadas pelo David em 01/01/2027** (registradas
+pelo Claude na issue #2 e confirmadas pelo David ao Muse):
 
-- **Engine:** Godot 4.
-- **Visual:** realista leve.
-- **Binários:** modelos e texturas pequenos do `novo-jogo/` podem ficar no Git.
-- **Liderança do projeto:** Muse. A palavra final é do David.
+- **Engine: Godot 4** (3D, OpenXR) — recomendação da seção 2 aceita.
+- **Visual: realista leve.**
+- **Binários pequenos versionados** no Git, dentro de `novo-jogo/`
+  (modelos 3D pequenos, com registro de autoria/licença; binários
+  grandes seguem fora, por link direto/Release).
+- **Liderança:** o Muse lidera o projeto; a palavra final é do
+  David. O Claude começa já o **kit de escala** (caixas, palete,
+  prateleira, mesa, mãos com luva), seguindo a pré-produção em
+  `novo-jogo/PRODUCAO.md` e o mock-up do mapa, com registro de
+  autoria e PR para revisão.
 
-*(Registro: Claude. Abaixo fica a lista original do Muse; os itens 1 e 4 estão resolvidos.)*
+**Ainda em aberto** (sem pressa, decisão do David):
 
-### Lista original de pendências
-
-1. **Engine:** confirmar Godot 4 (recomendação registrada) ou pedir o
-   protótipo comparativo em Unreal ao Claude (seção 2).
-2. **Android na v1 ou depois:** recomendação é depois da v1 VR.
-3. **Nome do jogo novo:** manter "Itaplayse Minigame Logística" ou
+1. **Android na v1 ou depois:** recomendação é depois da v1 VR.
+2. **Nome do jogo novo:** manter "Itaplayse Minigame Logística" ou
    ganhar nome próprio de versão nova.
-4. **Binários:** seguir fora do Git (link direto/Release) ou adotar
-   Git LFS quando os modelos novos começarem a chegar.
+3. **Repositório separado** (`itaplayse-logistica-vr`) ou seguir na
+   pasta `novo-jogo/` deste repo.
+4. **Doca única ou duas docas** na v1 (mock-up prevê duas).
 
 ---
 

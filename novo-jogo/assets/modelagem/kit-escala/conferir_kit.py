@@ -8,11 +8,12 @@ import pathlib
 import struct
 import sys
 
-PASTA = pathlib.Path(__file__).resolve().parents[2] / "projeto/assets/kit-escala"
+PASTA = pathlib.Path(__file__).resolve().parents[3] / "jogo/assets/kit-escala"
 # x, y (altura), z em metros; None = não confere
 ESPERADO = {
     "caixa-pequena": (.30, .25, .30), "caixa-media": (.40, .40, .40), "caixa-grande": (.60, .40, .40),
-    "caixa-avariada": (None, None, None), "palete": (1.20, .144, 1.00), "mesa-conferencia": (1.80, .90, .80),
+    "caixa-avariada": (None, None, None), "palete": (1.20, .144, 1.00), "palete-avaria": (1.20, .144, 1.00),
+    "mesa-conferencia": (2.40, .90, .90),
     "prateleira-inicio": (None, 3.0, None), "prateleira-continuacao": (None, 3.0, None),
     "mao-direita": (None, None, None), "mao-esquerda": (None, None, None),
 }

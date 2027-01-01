@@ -7,7 +7,7 @@ Serve para conferir no Quest se mão, caixa e prateleira parecem do tamanho cert
 
 ## Arquivos
 
-Ficam em `novo-jogo/projeto/assets/kit-escala/`. 1 unidade = 1 metro, origem na base, frente para +Z.
+Ficam em `novo-jogo/jogo/assets/kit-escala/`. 1 unidade = 1 metro, origem na base, frente para +Z.
 
 | Arquivo | Medida (larg. × alt. × prof.) | Triângulos | Massa sugerida |
 |---|---|---:|---:|
@@ -16,7 +16,8 @@ Ficam em `novo-jogo/projeto/assets/kit-escala/`. 1 unidade = 1 metro, origem na 
 | `caixa-grande.glb` | 0,60 × 0,40 × 0,40 m | 172 | 12 kg |
 | `caixa-avariada.glb` | 0,40 × 0,40 × 0,40 m | 1.516 | 8 kg |
 | `palete.glb` | 1,20 × 0,144 × 1,00 m | 968 | 25 kg |
-| `mesa-conferencia.glb` | 1,80 × 0,90 × 0,80 m | 500 | fixa |
+| `palete-avaria.glb` (vermelho) | 1,20 × 0,144 × 1,00 m | 968 | 25 kg |
+| `mesa-conferencia.glb` | 2,40 × 0,90 × 0,90 m | 500 | fixa |
 | `prateleira-inicio.glb` | vão de 2,70 m, 3,00 m de altura | 1.590 | fixa |
 | `prateleira-continuacao.glb` | encaixa a cada 2,79 m em X | 1.326 | fixa |
 | `mao-direita.glb`, `mao-esquerda.glb` | 0,19 m do punho à ponta | cerca de 5.400 cada | — |
@@ -26,7 +27,7 @@ As massas são ponto de partida para o jogo, não o peso real dos produtos.
 ## Colisão
 
 - **Mesa e prateleiras:** o arquivo já traz blocos com o sufixo `-convcolonly`, que o Godot transforma em corpo estático invisível ao importar.
-- **Caixas e palete:** usar `RigidBody3D` com um `BoxShape3D` da medida da tabela, com o centro na metade da altura. Não usar a malha visual como colisor.
+- **Caixas e paletes:** usar `RigidBody3D` com um `BoxShape3D` da medida da tabela, com o centro na metade da altura. Não usar a malha visual como colisor.
 
 ## Mãos
 
@@ -39,12 +40,12 @@ As massas são ponto de partida para o jogo, não o peso real dos produtos.
 
 ## Trocar etiquetas
 
-O material `Etiqueta` aceita as imagens `etiqueta_*.png`, e os materiais `Endereco1`, `Endereco2` e `Endereco3`, as `endereco_*.png`. Elas estão em `novo-jogo/modelagem/kit-escala/texturas/`.
+O material `Etiqueta` aceita as imagens `etiqueta_*.png`, e os materiais `Endereco1`, `Endereco2` e `Endereco3`, as `endereco_*.png`. Elas estão em `novo-jogo/assets/modelagem/kit-escala/texturas/`.
 
 ## Gerar de novo
 
 ```bash
-cd novo-jogo/modelagem/kit-escala
+cd novo-jogo/assets/modelagem/kit-escala
 python3 gerar_texturas.py
 blender -b -P gerar_kit.py
 blender -b -P gerar_maos.py

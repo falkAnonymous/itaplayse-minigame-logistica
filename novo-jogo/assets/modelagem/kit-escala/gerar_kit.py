@@ -14,7 +14,7 @@ from mathutils import Matrix, Vector, noise
 
 AQUI = pathlib.Path(__file__).resolve().parent
 TEX = AQUI / "texturas"
-SAIDA = AQUI.parents[1] / "projeto/assets/kit-escala"
+SAIDA = AQUI.parents[2] / "jogo/assets/kit-escala"
 SAIDA.mkdir(parents=True, exist_ok=True)
 
 
@@ -203,9 +203,10 @@ def amassar(b, lx, ly, lz):
         v.co += noise.noise_vector(v.co * 7) * .0035 * min(1, v.co.z / .08)
 
 
-def palete():
+def palete(arquivo="palete", avaria=False):
     limpar()
-    p, m = Peca("Palete"), MADEIRA()
+    m = material("MadeiraVermelha", "madeira_vermelha_cor.jpg", "madeira_normal.jpg", .75) if avaria else MADEIRA()
+    p = Peca("Palete")
     # 1,20 x 1,00 x 0,144 m: blocos, longarinas e tábuas; entra garfo pelos 4 lados
     for x in (-.55, 0, .55):
         for y in (-.4275, 0, .4275):
@@ -219,7 +220,7 @@ def palete():
         p.caixa((0, y, .122 + .011), (1.2, .115 if i % 3 == 0 else .095, .022), m, .003, .6,
                 giro=Matrix.Rotation(math.radians(random.uniform(-.25, .25)), 4, "Z"))
     p.objeto()
-    exportar("palete")
+    exportar(arquivo)
 
 
 def prateleira(arquivo, inicio=True):
@@ -261,7 +262,7 @@ def prateleira(arquivo, inicio=True):
 def mesa():
     limpar()
     p = Peca("Mesa")
-    L, P, A = 1.8, .8, .9
+    L, P, A = 2.4, .9, .9
     p.caixa((0, 0, A - .02), (L, P, .04), TAMPO(), .005, .6)
     p.caixa((0, -P / 2 - .003, A - .02), (L, .006, .034), BORRACHA())
     for x in (-L / 2 + .07, L / 2 - .07):
@@ -275,7 +276,7 @@ def mesa():
     o = p.objeto()
     colisor("Col_tampo", (0, 0, A - .03), (L, P, .06), o)
     colisor("Col_baixo", (0, 0, .24), (L - .12, P - .12, .04), o)
-    for i, (x, y) in enumerate((a, b) for a in (-.83, .83) for b in (-.33, .33)):
+    for i, (x, y) in enumerate((a, b) for a in (-1.13, 1.13) for b in (-.38, .38)):
         colisor(f"Col_pe{i}", (x, y, .43), (.06, .06, .86), o)
     exportar("mesa-conferencia")
 
@@ -286,6 +287,7 @@ if __name__ == "__main__":
     caixa_papelao("caixa-grande", .60, .40, .40, "leite")
     caixa_papelao("caixa-avariada", .40, .40, .40, avariada=True)
     palete()
+    palete("palete-avaria", avaria=True)
     prateleira("prateleira-inicio")
     prateleira("prateleira-continuacao", inicio=False)
     mesa()
