@@ -1,0 +1,41 @@
+# Godot
+.godot/
+*.import.bak
+export.cfg
+export_presets.cfg.bak
+
+# Builds e binários (fora do Git até decisão do David sobre Git LFS)
+*.apk
+*.aab
+*.glb
+*.gltf
+*.blend
+*.blend1
+*.png
+*.jpg
+*.jpeg
+*.webp
+*.ogg
+*.wav
+*.mp3
+*.ttf
+*.otf
+
+# Segredos — NUNCA subir
+.env
+.env.*
+*.keystore
+*.jks
+*.pem
+*.key
+credentials*
+*secret*
+*token*
+
+# Sistema/editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.tmp
+*~
