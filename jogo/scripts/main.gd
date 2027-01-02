@@ -3,7 +3,7 @@ extends Node3D
 ## Fluxo: falar com o entregador -> conferir nota fiscal -> conferir mercadoria
 ## (separar divergências) -> lançamento no sistema -> guardar/reabastecer.
 ## Locomoção: analógico esquerdo + teleporte (botão A) + giro no analógico direito.
-## Sentado/em pé: botão B (direito) ou Y (esquerdo) ajusta a altura.
+## Sentado/em pé: Configurações > Altura. Pochete: botão B ou Y.
 
 # Fase 1 visual: paleta lavada/dessaturada (técnica de referência, arte
 # original). Sinalização continua legível; painel/texto de UI intactos.
@@ -129,6 +129,11 @@ var rastreio_visto := false
 # Toque com o dedo: o que cada mão está encostando agora.
 var toque_atual := {}
 var toque_espera := 0.0
+var toque_pronto := {}  # segundos com a mão visível e longe de botão
+# Dica passageira: some sozinha e a dica da etapa volta.
+var dica_principal := ""
+var aviso_tempo := 0.0
+var tela_terminal: Node3D
 var pochete: Node3D
 var pochete_tampa: Node3D
 var pochete_aberta := false
@@ -1090,7 +1095,6 @@ func _luminaria(pos: Vector3) -> void:
 		_mat_halo.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 		_mat_halo.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
 		_mat_halo.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
-		_mat_halo.depth_test_disabled = false
 		_mat_halo.cull_mode = BaseMaterial3D.CULL_DISABLED
 		_mat_halo.disable_fog = true
 		_mat_halo.render_priority = 3
@@ -1734,7 +1738,7 @@ func _montar_mesa_conferencia() -> void:
 	prancheta.rotation_degrees = Vector3(-55, -15, 0)
 	m.add_child(prancheta)
 	_caixa_mesh(prancheta, Vector3.ZERO, Vector3(0.42, 0.56, 0.03), Color.WHITE)
-	_rotulo(prancheta, "NOTA FISCAL", Vector3(0, 0, 0.04), 44, Color("#10222e"), false)
+	_rotulo(prancheta, "NOTA\nFISCAL", Vector3(0, 0, 0.02), 36, Color("#10222e"), false)
 	_area_interativa(prancheta, Vector3.ZERO, Vector3(0.6, 0.75, 0.3), "nota", "nota")
 
 
@@ -1758,6 +1762,7 @@ func _montar_terminal() -> void:
 	_caixa_mesh(t, Vector3(0, 0.55, 0), Vector3(0.85, 1.1, 0.55), Color("#5a6b7a"))
 	_sombra_contato(t, 1.4, 1.2, 0.4)
 	var tela := Node3D.new()
+	tela_terminal = tela
 	tela.position = Vector3(0, 1.45, 0.1)
 	tela.rotation_degrees = Vector3(-12, 0, 0)
 	t.add_child(tela)
@@ -1779,7 +1784,7 @@ func _montar_prateleiras() -> void:
 		_caixa_mesh(base, Vector3(x, 0.45, 0), Vector3(0.9, 0.07, 0.62), COR_LARANJA)
 		_caixa_mesh(base, Vector3(x, 1.12, 0), Vector3(0.9, 0.07, 0.62), COR_LARANJA)
 		_caixa_mesh(base, Vector3(x, 1.52, 0), Vector3(0.9, 0.07, 0.62), COR_LARANJA)
-		_rotulo(base, produto["nome"], Vector3(x, 2.52, 0.1), 34, Color.WHITE)
+		_rotulo(base, produto["nome"], Vector3(x, 1.745, 0.335), 40, Color.WHITE)  # na altura dos olhos
 		# Posição mundial do vão (para encaixe da caixa)
 		var local := Vector3(x, 0.78, 0.05)
 		prateleiras[produto["nome"]] = base.to_global(local)
@@ -1910,7 +1915,8 @@ func _montar_fachada_menu() -> void:
 	var laranja := Color("#c96a35")  # identidade dessaturada (Fase 1)
 	var laranja_escuro := Color("#a8552c")
 	# Pátio de manobra + rua + gramados laterais (cores vibrantes)
-	_caixa_mesh(fachada_menu, Vector3(0, -0.04, -19.0), Vector3(46, 0.08, 30), Color("#454f59"), "PatioMenu", "res://texturas/asfalto.png", Vector3(7, 5, 1))
+	# 1 cm acima do piso do galpão: na mesma altura, os dois piscavam em listras
+	_caixa_mesh(fachada_menu, Vector3(0, -0.03, -19.0), Vector3(46, 0.08, 30), Color("#454f59"), "PatioMenu", "res://texturas/asfalto.png", Vector3(7, 5, 1))
 	_caixa_mesh(fachada_menu, Vector3(-31, -0.03, -19.0), Vector3(16, 0.07, 30), Color("#5a7a52"))
 	_caixa_mesh(fachada_menu, Vector3(31, -0.03, -19.0), Vector3(16, 0.07, 30), Color("#5a7a52"))
 	_caixa_mesh(fachada_menu, Vector3(0, 0.005, -30.5), Vector3(64, 0.03, 5.2), Color("#2e343b"), "RuaMenu", "res://texturas/asfalto.png", Vector3(10, 1, 1))  # rua
@@ -2283,8 +2289,9 @@ func _montar_paineis() -> void:
 	# v2.5: nota FIXA sobre a prancheta da mesa (nada flutuando na cara)
 	# Claude (02/01/2027): maior, com o texto inteiro dentro, e mais perto da
 	# beirada da mesa para dar para apertar com o dedo.
-	painel_nota = _painel(Vector3(0.95, 1.85, -1.1), 1.45, 1.75)
-	painel_nota.rotation_degrees = Vector3(-8, -14, 0)
+	# (Teste 3) Ao lado da mesa: em cima dela, as caixas tampavam o botão.
+	painel_nota = _painel(Vector3(1.95, 1.85, -1.0), 1.45, 1.75)
+	painel_nota.rotation_degrees = Vector3(-8, -24, 0)
 	rotulo_nota = _rotulo(painel_nota, "", Vector3(0, 0.81, 0.03), 38, COR_TEXTO, false)
 	rotulo_nota.vertical_alignment = VERTICAL_ALIGNMENT_TOP
 	botao_nota = _botao(painel_nota, "✓ CONFERI A NOTA", Vector3(0, -0.64, 0.06), "nota_conferida", COR_VERDE, 1.25, 0.34)
@@ -2294,7 +2301,7 @@ func _montar_paineis() -> void:
 	# v2.5: lançamento na tela do COMPUTADOR fixo do terminal
 	painel_terminal = _painel(Vector3(2.5, 1.66, -1.78), 1.7, 1.78)
 	painel_terminal.rotation_degrees = Vector3(-8, -18, 0)
-	rotulo_terminal = _rotulo(painel_terminal, "", Vector3(0, 0.78, 0.03), 44, COR_TEXTO, false)
+	rotulo_terminal = _rotulo(painel_terminal, "", Vector3(0, 0.71, 0.03), 36, COR_TEXTO, false)
 	for i in range(PRODUTOS_OK.size()):
 		var b := _botao(painel_terminal, "⌨ LANÇAR: " + str(PRODUTOS_OK[i]["nome"]), Vector3(0, 0.42 - float(i) * 0.3, 0.06), "lancar_" + str(i), COR_TEAL, 1.55)
 		botoes_lancamento[i] = b
@@ -2452,7 +2459,7 @@ func _alternar_pochete(abrir: bool) -> void:
 				if not pochete_aberta:
 					item.visible = false)
 	if abrir:
-		_objetivo(rotulo_objetivo.text, "Pochete aberta: aponte com a mão dominante e aperte o gatilho num item para equipar.")
+		_avisar("Pochete aberta: aponte com a mão dominante e aperte o gatilho num item para equipar.")
 
 
 func _equipar_item(id: String, mao: XRController3D = null) -> void:
@@ -2479,7 +2486,7 @@ func _equipar_item(id: String, mao: XRController3D = null) -> void:
 		"leitor-codigo-barras": "Leitor na mão: pegue caixas para bipar o código (+15 por caixa).",
 		"fita-adesiva": "Fita na mão: encoste na caixa avariada para lacrar (+30).",
 	}
-	_objetivo(rotulo_objetivo.text, str(dicas.get(id, "Item equipado na mão direita.")))
+	_avisar(str(dicas.get(id, "Item equipado na mão direita.")))
 
 
 func _guardar_item_equipado(avisar := true) -> void:
@@ -2501,7 +2508,7 @@ func _guardar_item_equipado(avisar := true) -> void:
 			(dados["area"] as Area3D).collision_layer = 2
 	if avisar:
 		_tocar("clique")
-		_objetivo(rotulo_objetivo.text, "Item guardado na pochete.")
+		_avisar("Item guardado na pochete.")
 
 
 func _atualizar_pochete(delta: float) -> void:
@@ -2539,13 +2546,13 @@ func _atualizar_pochete(delta: float) -> void:
 					var tw := create_tween()
 					tw.tween_property(c["tampa"], "rotation_degrees:z", 112.0, 0.45).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 				_pontuar(25, true)
-				_objetivo(rotulo_objetivo.text, "Caixa aberta com o estilete! +25 pontos. 🔪")
+				_avisar("Caixa aberta com o estilete! +25 pontos. 🔪")
 			elif item_equipado == "fita-adesiva" and "amassado" in str(c["nome"]) and not c.get("lacrada", false):
 				c["lacrada"] = true
 				_caixa_mesh(no, Vector3(0, 0.3, 0), Vector3(0.58, 0.035, 0.2), Color("#d7b98a"))
 				_caixa_mesh(no, Vector3(0, 0.05, 0.295), Vector3(0.2, 0.5, 0.02), Color("#d7b98a"))
 				_pontuar(30, true)
-				_objetivo(rotulo_objetivo.text, "Caixa avariada lacrada com a fita! +30 pontos. 🩹")
+				_avisar("Caixa avariada lacrada com a fita! +30 pontos. 🩹")
 
 
 # ---------------------------------------------------------------- pausa/config
@@ -2579,6 +2586,8 @@ func _carregar_config() -> void:
 
 
 func _salvar_config() -> void:
+	_registrar("CONFIG", "gráfico %d | sentado %s | teleporte %s | analógico %s | vinheta %s | mão dominante %d | volume geral %.1f" % [
+		grafico_nivel, str(sentado), str(teleporte_ligado), str(analogico_ligado), str(vinheta_ligada), mao_dominante, vol_geral])
 	var cfg := ConfigFile.new()
 	cfg.set_value("audio", "geral", vol_geral)
 	cfg.set_value("audio", "musica", vol_musica)
@@ -2610,6 +2619,22 @@ func _mao_gesto_pochete() -> XRController3D:
 	return mao_dir if mao_dominante == 1 else mao_esq
 
 
+func _lugar_livre(olho: Vector3, direcao: Vector3) -> bool:
+	# O painel (2,2 m) e o caminho até ele não podem tocar em nada sólido.
+	var lado := Vector3(-direcao.z, 0, direcao.x)
+	for distancia in [0.6, 1.1, 1.65]:
+		for desvio in [-1.1, -0.55, 0.0, 0.55, 1.1]:
+			if distancia < 1.6 and absf(desvio) > 0.6:
+				continue
+			var p: Vector3 = olho + direcao * float(distancia) + lado * float(desvio)
+			if absf(p.x) > 10.5 or p.z < -3.7 or p.z > 10.0:
+				return false
+			for r in _solidos():
+				if (r as Rect2).grow(0.08).has_point(Vector2(p.x, p.z)):
+					return false
+	return true
+
+
 func _ancorar_painel(painel: Node3D) -> void:
 	# Nasce na frente do jogador, na altura dos olhos, e fica no mundo.
 	var frente := -camera.global_transform.basis.z
@@ -2623,6 +2648,13 @@ func _ancorar_painel(painel: Node3D) -> void:
 		pos = camera.global_position + frente * 3.2
 		pos.y = camera.global_position.y - 0.25
 	else:
+		# Claude (02/01/2027): procura um lugar livre, do olhar para os lados.
+		# O resultado da partida nasceu atrás da prateleira no teste 3.
+		for graus in [0.0, 30.0, -30.0, 60.0, -60.0, 90.0, -90.0, 130.0, -130.0, 180.0]:
+			var tentativa := frente.rotated(Vector3.UP, deg_to_rad(graus))
+			if _lugar_livre(camera.global_position, tentativa):
+				frente = tentativa
+				break
 		pos = camera.global_position + frente * 1.65
 		pos.y = clampf(camera.global_position.y, 1.15, 1.85)
 		pos.x = clampf(pos.x, -10.0, 10.0)
@@ -2633,7 +2665,7 @@ func _ancorar_painel(painel: Node3D) -> void:
 
 
 func _linha_slider(painel: Node3D, rotulo: String, chave: String, y: float) -> void:
-	var nome := _rotulo(painel, rotulo, Vector3(-0.72, y, 0.03), 38, COR_TEXTO, false)
+	var nome := _rotulo(painel, rotulo, Vector3(-1.0, y, 0.03), 38, COR_TEXTO, false)
 	nome.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	# Trilho + preenchimento do slider
 	_caixa_mesh(painel, Vector3(0.18, y, 0.02), Vector3(0.78, 0.055, 0.03), Color("#37474f"))
@@ -2646,7 +2678,7 @@ func _linha_slider(painel: Node3D, rotulo: String, chave: String, y: float) -> v
 
 
 func _linha_opcao(painel: Node3D, rotulo: String, id: String, y: float) -> Label3D:
-	var nome := _rotulo(painel, rotulo, Vector3(-0.72, y, 0.03), 38, COR_TEXTO, false)
+	var nome := _rotulo(painel, rotulo, Vector3(-1.0, y, 0.03), 38, COR_TEXTO, false)
 	nome.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	var botao := _botao(painel, "—", Vector3(0.42, y, 0.05), id, COR_TEAL, 0.95, 0.17)
 	# Rótulo do botão é o 2º filho (caixa, rótulo, área)
@@ -2670,12 +2702,12 @@ func _montar_pausa_config() -> void:
 	# --- Configurações (áudio, conforto, locomoção, gráficos)
 	painel_config = _painel(Vector3(0, 1.6, 0.6), 2.15, 2.75, 0.88)
 	_rotulo(painel_config, "⚙ CONFIGURAÇÕES", Vector3(0, 1.18, 0.03), 58, Color("#ffe082"), false)
-	_rotulo(painel_config, "ÁUDIO", Vector3(-0.72, 0.98, 0.03), 34, Color("#9fd8c9"), false).horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_rotulo(painel_config, "ÁUDIO", Vector3(-1.0, 0.98, 0.03), 34, Color("#9fd8c9"), false).horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	_linha_slider(painel_config, "Geral", "geral", 0.82)
 	_linha_slider(painel_config, "Música", "musica", 0.64)
 	_linha_slider(painel_config, "Efeitos/máq.", "efeitos", 0.46)
 	_linha_slider(painel_config, "Vozes", "vozes", 0.28)
-	_rotulo(painel_config, "CONFORTO E LOCOMOÇÃO", Vector3(-0.72, 0.1, 0.03), 34, Color("#9fd8c9"), false).horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_rotulo(painel_config, "CONFORTO E LOCOMOÇÃO", Vector3(-1.0, 0.1, 0.03), 34, Color("#9fd8c9"), false).horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	config_botoes["mao"] = _linha_opcao(painel_config, "Mão dominante", "cfg_mao", -0.07)
 	config_botoes["teleporte"] = _linha_opcao(painel_config, "Teleporte", "cfg_teleporte", -0.25)
 	config_botoes["analogico"] = _linha_opcao(painel_config, "Analógico (andar)", "cfg_analogico", -0.43)
@@ -3153,6 +3185,16 @@ func _objetivo(texto: String, dica := "") -> void:
 		_registrar("OBJETIVO", texto + " | " + dica)
 	rotulo_objetivo.text = texto
 	rotulo_dica.text = dica
+	dica_principal = dica
+	aviso_tempo = 0.0
+
+
+func _avisar(texto: String, segundos := 6.0) -> void:
+	# Claude (02/01/2027): aviso passageiro. Antes, equipar um item apagava
+	# de vez a instrução da etapa, e o jogador ficava sem saber o que fazer.
+	_registrar("DICA", texto)
+	rotulo_dica.text = texto
+	aviso_tempo = segundos
 
 
 func _esconder_paineis() -> void:
@@ -3459,10 +3501,10 @@ func _alternar_passthrough() -> void:
 
 
 const TUTORIAL_PAGINAS := [
-	"1) CONTROLES\nAponte com o controle e aperte\no GATILHO para clicar e pegar caixas.\nAndar: analógico esquerdo.\nTeleporte: botão A. Giro: analógico direito.\nSentado/em pé: botão B.\nPochete de itens: botão Y.",
+	"1) CONTROLES\nAponte com o controle e aperte\no GATILHO para clicar e pegar caixas.\nAndar: analógico esquerdo.\nTeleporte: botão A. Giro: analógico direito.\nPochete de itens: botão B ou Y.\nSentado/em pé: nas Configurações.",
 	"2) A CHEGADA\nO entregador vem andando até você\ne entrega a NOTA FISCAL. Confira a nota\ne aperte a ALAVANCA da portaria para\nautorizar o caminhão entrar na doca.",
 	"3) CONFERÊNCIA E ESTOQUE\nConfira caixa por caixa: certa vai para\na MESA; errada ou avariada, para o\npalete vermelho DIVERGÊNCIAS. Depois\nlance cada item no SISTEMA e guarde\ncada caixa no vão da prateleira.",
-	"4) POCHETE DE ITENS\nO botão Y abre e fecha a pochete.\nAponte para um item e aperte o gatilho:\nleitor bipa caixa, estilete abre caixa\nda mesa, caneta assina a nota e fita\nlacra a caixa avariada. Tudo bônus!",
+	"4) POCHETE DE ITENS\nO botão B ou Y abre e fecha a pochete.\nAponte para um item e aperte o gatilho:\nleitor bipa caixa, estilete abre caixa\nda mesa, caneta assina a nota e fita\nlacra a caixa avariada. Tudo bônus!",
 ]
 
 
@@ -3579,7 +3621,7 @@ func _descarregar() -> void:
 	# Entregador vai para o lado do baú acompanhar a descarga
 	caminhando = true
 	var tw_e := _novo_tween_fluxo()
-	tw_e.tween_property(entregador, "position", Vector3(-4.3, 0, -2.35), 1.6)
+	tw_e.tween_property(entregador, "position", Vector3(-6.0, 0, -2.3), 1.8)  # antes parava na frente do quadro
 	tw_e.tween_callback(func() -> void: caminhando = false)
 	var tw := _novo_tween_fluxo()
 	tw.tween_interval(1.25)  # espera as portas do baú abrirem
@@ -3650,6 +3692,7 @@ func _ao_clicar(tipo: String, id: String, mao: XRController3D) -> void:
 				prancheta_entregador.visible = false
 				prancheta_mesa.visible = true
 				rotulo_nota.text = _texto_nota()
+				(botao_nota.get_child(1) as Label3D).text = "✓ CONFERI A NOTA"
 				painel_terminal.visible = false
 				painel_nota.visible = true
 				if tutorial_guiado:
@@ -3673,15 +3716,16 @@ func _ao_clicar(tipo: String, id: String, mao: XRController3D) -> void:
 			if etapa == 7 and not animando:
 				_autorizar_caminhao()
 			elif etapa < 7 and etapa > 0:
-				_objetivo(rotulo_objetivo.text, "Primeiro fale com o entregador e confira a nota.")
+				_avisar("Primeiro fale com o entregador e confira a nota.")
 		"nota":
-			if etapa == 2 or etapa == 3:
+			if etapa in [2, 3, 4, 5, 7, 8]:  # pode reler a nota quando quiser
 				rotulo_nota.text = _texto_nota()
+				(botao_nota.get_child(1) as Label3D).text = "✓ CONFERI A NOTA" if etapa == 2 else "FECHAR A NOTA"
 				painel_terminal.visible = false
 				painel_nota.visible = true
 				_tocar("clique")
 			else:
-				_objetivo(rotulo_objetivo.text, "A nota fiscal fica na mesa de conferência.")
+				_avisar("A nota fiscal fica na mesa de conferência.")
 		"terminal":
 			if etapa == 4:
 				rotulo_terminal.text = "SISTEMA DO MERCADO — LANÇAMENTO\nNota fiscal nº %d • lance item por item" % int(_dados_onda().get("numero_nota", 1042))
@@ -3697,14 +3741,14 @@ func _ao_clicar(tipo: String, id: String, mao: XRController3D) -> void:
 				painel_terminal.visible = true
 				_tocar("clique")
 			elif etapa < 4 and etapa > 0:
-				_objetivo(rotulo_objetivo.text, "Primeiro confira a mercadoria; o lançamento vem depois.")
+				_avisar("Primeiro confira a mercadoria; o lançamento vem depois.")
 		"caixa":
 			_pegar_caixa(int(id), mao)
 		"item_pochete":
 			if _mao_pode_interagir(mao):
 				_equipar_item(id, mao)
 			else:
-				_objetivo(rotulo_objetivo.text, "Use a mão dominante para pegar o item (troque em Configurações).")
+				_avisar("Use a mão dominante para pegar o item (troque em Configurações).")
 		"pochete":
 			if item_equipado != "" and (mao == mao_equipando or _mao_pode_interagir(mao)):
 				_guardar_item_equipado()
@@ -3924,6 +3968,8 @@ func _ao_clicar_botao(id: String) -> void:
 			_tocar("clique")
 		"nota_conferida":
 			painel_nota.visible = false
+			if etapa != 2:
+				_tocar("clique")
 			if etapa == 2 and tutorial_guiado:
 				_tocar("acerto")
 				_dialogo("Seu Jorge: “Isso aí! Nota conferida.\nAgora é pra valer: bom turno!”")
@@ -3979,13 +4025,15 @@ func _pegar_caixa(indice: int, mao: XRController3D) -> void:
 	if c["estado"] == "prateleira" or c["estado"] == "divergencia_ok":
 		return
 	if etapa != 3 and etapa != 5:
-		_objetivo(rotulo_objetivo.text, "Ainda não é hora de mexer nas caixas.")
+		_avisar("Primeiro lance os itens: aponte para a tela SISTEMA, à direita da mesa." if etapa == 4
+			else "Ainda não é hora de mexer nas caixas.")
 		return
 	if etapa == 5 and c["estado"] != "conferencia_ok":
 		return
 	caixa_segurada = c
 	mao_segurando = mao
 	c["estado"] = "segurada"
+	c.erase("vaga")
 	_registrar("CAIXA", "pegou a nº %d (%s)" % [indice, str(c["nome"])])
 	if not c["inspecionada"]:
 		c["inspecionada"] = true
@@ -3994,7 +4042,7 @@ func _pegar_caixa(indice: int, mao: XRController3D) -> void:
 		c["bipada"] = true
 		_tocar("bip")
 		_pontuar(15, true)
-		_objetivo(rotulo_objetivo.text, "Código de barras bipado! +15 pontos. 📟")
+		_avisar("Código de barras bipado! +15 pontos. 📟")
 	_tocar("caixa")
 
 
@@ -4058,6 +4106,8 @@ func _soltar_caixa() -> void:
 		else:
 			c["estado"] = "conferencia_ok"
 			c["velocidade_y"] = 0.0
+			if _dentro_da_zona(pos, ZONA_CONFERENCIA):
+				_encaixar_na_mesa(c)
 			_objetivo(_prefixo_onda() + "Etapa 6 de 6 — Quase!", "Solte a caixa bem em frente ao vão com o nome “" + str(c["nome"]) + "”.")
 	else:
 		c["estado"] = "doca"
@@ -4075,24 +4125,44 @@ func _dentro_da_zona(pos: Vector3, zona: Dictionary) -> bool:
 
 
 func _encaixar_na_mesa(c: Dictionary) -> void:
-	var indice := 0
+	# Claude (02/01/2027): cada caixa ocupa uma vaga livre. Antes contava as
+	# caixas: tirar uma e pôr outra colocava as duas no mesmo lugar.
+	var ocupadas := {}
 	for outra in caixas:
-		if outra["estado"] == "conferencia_ok" and outra != c:
-			indice += 1
+		if outra != c and outra["estado"] == "conferencia_ok" and outra.has("vaga"):
+			ocupadas[int(outra["vaga"])] = true
+	var vaga := 0
+	while ocupadas.has(vaga):
+		vaga += 1
+	c["vaga"] = vaga
 	var escala: float = c.get("escala", 1.0)
 	var passo := 0.60 * escala
 	var colunas := maxi(3, int(1.9 / passo))
 	var fileiras := maxi(2, int(1.05 / passo))
-	var por_camada := colunas * fileiras
-	var camada := indice / por_camada
-	var dentro := indice % por_camada
+	c["por_camada"] = colunas * fileiras
+	var dentro := vaga % (colunas * fileiras)
 	var no: Node3D = c["no"]
 	no.global_position = Vector3(
 		-float(colunas - 1) * passo / 2.0 + float(dentro % colunas) * passo,
-		0.93 + 0.28 * escala + float(camada) * 0.56 * escala,
+		_altura_na_mesa(c),
 		-1.5 - float(fileiras - 1) * passo / 2.0 + float(dentro / colunas) * passo)
 	no.rotation = Vector3.ZERO
+	c["velocidade_y"] = 0.0
 	_tocar("caixa")
+
+
+func _altura_na_mesa(c: Dictionary) -> float:
+	# Em cima da mesa, mais as caixas que estão embaixo na mesma vaga. A
+	# gravidade não sabia da pilha e afundava a 2ª camada dentro da 1ª.
+	var escala: float = c.get("escala", 1.0)
+	var embaixo := 0
+	if c.has("vaga"):
+		for outra in caixas:
+			if outra != c and outra["estado"] == "conferencia_ok" and outra.has("vaga") \
+					and int(outra["vaga"]) < int(c["vaga"]) \
+					and int(outra["vaga"]) % int(c["por_camada"]) == int(c["vaga"]) % int(c["por_camada"]):
+				embaixo += 1
+	return 0.93 + 0.28 * escala + float(embaixo) * 0.56 * escala
 
 
 func _encaixar_divergencia(c: Dictionary) -> void:
@@ -4132,6 +4202,8 @@ func _verificar_fim_conferencia() -> void:
 		if c["estado"] == "doca" or c["estado"] == "segurada":
 			return
 	etapa = 4
+	# A nota aberta tampava o SISTEMA: no teste 3 custou 50 s para achá-lo.
+	painel_nota.visible = false
 	var dados := _dados_onda()
 	caixas_conferidas_total += int(dados.get("qtd_ok", 0))
 	divergencias_total += int(dados.get("qtd_div", 0))
@@ -4219,8 +4291,9 @@ func _ao_apertar_botao(acao: String, mao: XRController3D) -> void:
 		"ax_button":
 			# Apontando para um botão, A/X clica nele (como nos menus do Quest)
 			var mirado := _mirar(mao)
-			if mirado and str(mirado.get_meta("tipo")) == "botao":
-				_ao_clicar("botao", str(mirado.get_meta("id")), mao)
+			if mirado and str(mirado.get_meta("tipo")) in ["botao", "item_pochete", "pochete"]:
+				# Mexendo na pochete, A/X pega o item em vez de teleportar
+				_ao_clicar(str(mirado.get_meta("tipo")), str(mirado.get_meta("id")), mao)
 				return
 			# Teleporte na mão dominante (A direita / X esquerda); a outra recentraliza
 			if mao == _mao_teleporte():
@@ -4228,11 +4301,9 @@ func _ao_apertar_botao(acao: String, mao: XRController3D) -> void:
 			else:
 				_recentralizar()
 		"by_button":
-			# Sentado/em pé na mão dominante (B/Y); pochete na outra (Y/B)
-			if mao == _mao_gesto_pochete():
-				_alternar_pochete(not pochete_aberta)
-			else:
-				_alternar_sentado()
+			# Claude (02/01/2027): B e Y fazem a mesma coisa, a pochete. B
+			# trocava sentado/em pé sem querer; isso fica nas Configurações.
+			_alternar_pochete(not pochete_aberta)
 		"menu_button":
 			if mao == mao_esq:
 				_abrir_pausa()
@@ -4305,7 +4376,7 @@ func _alternar_sentado() -> void:
 	altura_extra = 0.45 if sentado else 0.0
 	origem.position.y = origem_base_y + altura_extra
 	_salvar_config()
-	_objetivo(rotulo_objetivo.text, "Modo " + ("sentado" if sentado else "em pé") + " ativado (salvo nas configurações).")
+	_avisar("Modo " + ("sentado" if sentado else "em pé") + " ativado (salvo nas configurações).")
 	_tocar("clique")
 
 
@@ -4396,6 +4467,10 @@ func _atualizar_projecao(delta: float) -> void:
 func _process(delta: float) -> void:
 	tempo_anim += delta
 	_atualizar_alinhamento(delta)
+	if aviso_tempo > 0.0:
+		aviso_tempo -= delta
+		if aviso_tempo <= 0.0:
+			rotulo_dica.text = dica_principal
 	if etapa != etapa_registrada:
 		_registrar("ETAPA", "%s -> %s" % [str(NOMES_ETAPA.get(etapa_registrada, "início")), str(NOMES_ETAPA.get(etapa, etapa))])
 		etapa_registrada = etapa
@@ -4473,7 +4548,7 @@ func _process(delta: float) -> void:
 				tutorial_passo = 1
 				_tocar("acerto")
 				_objetivo("Tutorial 2 de 4 — Abra a pochete e equipe um item.",
-					"O botão Y abre a pochete. Aponte para um item e aperte o gatilho.")
+					"O botão B ou Y abre a pochete. Aponte para um item e aperte o gatilho.")
 		elif tutorial_passo == 1 and item_equipado != "":
 			tutorial_passo = 2
 			_tocar("acerto")
@@ -4481,6 +4556,9 @@ func _process(delta: float) -> void:
 	# A prancheta da mesa fica atrás da nota aberta: só aparece com ela fechada
 	if prancheta_mesa and etapa in [2, 3, 4, 5, 7, 8]:
 		prancheta_mesa.visible = not painel_nota.visible
+	# Com o lançamento aberto, a tela pequena atravessava os botões dele
+	if tela_terminal:
+		tela_terminal.visible = not painel_terminal.visible
 	_atualizar_destaque()
 	_atualizar_dica_mira()
 	_atualizar_projecao(delta)
@@ -4517,7 +4595,7 @@ func _alvo_destaque() -> Vector3:
 				return melhor
 		4:
 			if painel_terminal.visible:
-				return painel_terminal.global_position + Vector3(0, 1.15, 0)
+				return Vector3.INF  # com o painel aberto, o anel cobria o título
 			return Vector3(2.5, 2.3, -1.9)  # terminal
 		5:
 			if not caixa_segurada.is_empty():
@@ -4570,6 +4648,15 @@ func _mover_jogador(delta: float) -> void:
 
 
 
+func _solidos() -> Array:
+	# Mesa, palete, terminal, prateleira da missão, caminhão e cenário
+	var retangulos: Array = [Rect2(-1.25, -2.2, 2.5, 1.4), Rect2(-3.9, -1.2, 1.6, 1.6),
+		Rect2(2.0, -2.35, 1.0, 0.9), Rect2(4.15, -1.7, 0.95, 4.6),
+		Rect2(caminhao.position.x - 1.28, caminhao.position.z - 3.05, 2.56, 4.95)]
+	retangulos.append_array(retangulos_solidos)
+	return retangulos
+
+
 func _colidir_origem() -> void:
 	if etapa == 0 or etapa == 10:
 		return
@@ -4582,11 +4669,7 @@ func _colidir_origem() -> void:
 	for passagem in range(2):
 		pos.x = clampf(pos.x, -10.2, 10.2)
 		pos.z = clampf(pos.z, -3.55, 9.75)
-		var retangulos := [Rect2(-1.25, -2.2, 2.5, 1.4), Rect2(-3.9, -1.2, 1.6, 1.6),
-			Rect2(2.0, -2.35, 1.0, 0.9), Rect2(4.15, -1.7, 0.95, 4.6),
-			Rect2(caminhao.position.x - 1.28, caminhao.position.z - 3.05, 2.56, 4.95)]
-		retangulos.append_array(retangulos_solidos)
-		for r in retangulos:
+		for r in _solidos():
 			var ret: Rect2 = (r as Rect2).grow(0.3)
 			if ret.has_point(Vector2(pos.x, pos.z)):
 				var dists := [pos.x - ret.position.x, ret.position.x + ret.size.x - pos.x,
@@ -4636,6 +4719,13 @@ func _tocar_com_dedo(mao: XRController3D) -> Node3D:
 	# Claude (02/01/2027): botão também aceita o dedo. No vídeo o David
 	# empurrou CONFERI A NOTA com a mão e nada aconteceu. Vale só ao
 	# encostar; para apertar de novo, precisa afastar a mão.
+	# (02/01/2027, teste 3) Ao abrir, a mão ainda sem rastreio nasceu em cima
+	# do SAIR e fechou o jogo sozinho em 5 s. Agora a mão precisa estar
+	# visível para o óculos e longe de botões por meio segundo antes de valer.
+	if not mao.get_has_tracking_data() or alinhar_em >= 0.0:
+		toque_pronto[mao] = 0.0
+		toque_atual[mao] = null
+		return null
 	var ponta := mao.global_transform * Vector3(0, 0, -0.1 * ESCALA_LUVA)
 	var consulta := PhysicsPointQueryParameters3D.new()
 	consulta.position = ponta
@@ -4651,6 +4741,10 @@ func _tocar_com_dedo(mao: XRController3D) -> Node3D:
 	var antes = toque_atual.get(mao)
 	toque_atual[mao] = achada
 	if achada == null:
+		toque_pronto[mao] = float(toque_pronto.get(mao, 0.0)) + get_process_delta_time()
+		return null
+	# SAIR só no gatilho, para ninguém fechar o jogo esbarrando.
+	if str(achada.get_meta("id")) == "sair_jogo" or float(toque_pronto.get(mao, 0.0)) < 0.5:
 		return null
 	var realce: Node3D = null
 	if achada.has_meta("realce"):
@@ -4749,7 +4843,7 @@ func _aplicar_gravidade(delta: float) -> void:
 		var escala: float = c.get("escala", 1.0)
 		var chao_y := 0.28 * escala
 		if _dentro_da_zona(no.global_position, ZONA_CONFERENCIA):
-			chao_y = 0.93 + 0.28 * escala
+			chao_y = _altura_na_mesa(c)
 		elif _dentro_da_zona(no.global_position, ZONA_DIVERGENCIA):
 			chao_y = 0.18 + 0.28 * escala
 		if no.global_position.y > chao_y + 0.01:
@@ -4774,3 +4868,4 @@ func _atualizar_dica_mira() -> void:
 		if indice >= 0 and indice < caixas.size():
 			var c: Dictionary = caixas[indice]
 			rotulo_dica.text = "Caixa: " + str(c["nome"]) + " — compare com a nota fiscal."
+			aviso_tempo = 4.0
