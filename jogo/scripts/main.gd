@@ -104,6 +104,9 @@ var mao_anim := {}  # mão -> AnimationPlayer da luva articulada
 # 1.0 = 19 cm do punho à ponta do dedo; 1.1 dá cerca de 21 cm, tamanho de
 # mão com luva de trabalho. Para ajustar o tamanho, mude só este número.
 const ESCALA_LUVA := 1.1
+# Claude (02/01/2027): os itens têm tamanho real, mas perto do rosto pareciam
+# gigantes e cobriam a visão (apontado pelo Muse). Menores e mais baixos.
+const ESCALA_ITEM := 0.65
 # Claude (02/01/2027): linha de medição no quadro da parede, só para os
 # testes. Assim a gravação mostra o que acontece antes de a imagem travar.
 # Trocar para false na versão da aula.
@@ -456,6 +459,7 @@ func _rotulo(pai: Node, texto: String, pos: Vector3, tamanho := 64, cor := COR_T
 	if billboard:
 		l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	l.no_depth_test = false
+	l.double_sided = false  # por trás, o texto aparecia espelhado
 	pai.add_child(l)
 	return l
 
@@ -880,6 +884,10 @@ func _tentar_luva(mao: XRController3D, visual: Node3D, esquerda: bool, sinal: fl
 	luva.scale = Vector3.ONE * ESCALA_LUVA
 	luva.position = Vector3(0, 0, 0.083 * ESCALA_LUVA)
 	visual.add_child(luva)
+	# Claude (02/01/2027): antebraço saindo do punho. Sem ele, ao girar a
+	# mão aparecia o fundo chato da luva, como um disco.
+	var antebraco := _capsula(luva, Vector3(0, 0, 0.195), 0.033, 0.3, Color("#1d3a44"), Vector3(90, 0, 0))
+	antebraco.scale = Vector3(1, 1, 0.8)
 	var instancia: Node = (recurso as PackedScene).instantiate()
 	luva.add_child(instancia)
 	var animador := instancia.find_child("AnimationPlayer", true, false) as AnimationPlayer
@@ -2337,7 +2345,7 @@ func _montar_pochete() -> void:
 	for i in range(ITENS_POCHETE.size()):
 		var def: Dictionary = ITENS_POCHETE[i]
 		var ang := deg_to_rad(-52.0 + float(i) * 20.8)
-		var slot := Vector3(sin(ang) * 0.38, 0.3 + cos(ang) * 0.09, 0.17)
+		var slot := Vector3(sin(ang) * 0.38, 0.17 + cos(ang) * 0.09, 0.17)
 		var item := Node3D.new()
 		item.position = Vector3(0, 0.02, 0.03)
 		item.scale = Vector3.ONE * 0.01
@@ -2380,7 +2388,7 @@ func _alternar_pochete(abrir: bool) -> void:
 			var tw := create_tween()
 			tw.set_parallel(true)
 			tw.tween_property(item, "position", dados["slot"], 0.42).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-			tw.tween_property(item, "scale", Vector3.ONE, 0.42).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+			tw.tween_property(item, "scale", Vector3.ONE * ESCALA_ITEM, 0.42).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 		else:
 			area.collision_layer = 0
 			var tw := create_tween()
@@ -2406,6 +2414,7 @@ func _equipar_item(id: String, mao: XRController3D = null) -> void:
 	item_equipado_no = Node3D.new()
 	item_equipado_no.position = Vector3(0.015, -0.035, -0.13)
 	item_equipado_no.rotation_degrees = Vector3(-24, 0, 0)
+	item_equipado_no.scale = Vector3.ONE * ESCALA_ITEM
 	mao_equipando.add_child(item_equipado_no)
 	_montar_item_visual(id, item_equipado_no, float(dados["def"]["altura"]))
 	_tocar("clique")
@@ -2435,7 +2444,7 @@ func _guardar_item_equipado(avisar := true) -> void:
 		if pochete_aberta:
 			item.visible = true
 			item.position = dados["slot"]
-			item.scale = Vector3.ONE
+			item.scale = Vector3.ONE * ESCALA_ITEM
 			(dados["area"] as Area3D).collision_layer = 2
 	if avisar:
 		_tocar("clique")
@@ -4613,7 +4622,7 @@ func _atualizar_raios() -> void:
 		var raio: MeshInstance3D = par[1]
 		raio.visible = (etapa != 0 and etapa != 10) or _mao_pode_interagir(mao)
 		var batida := _mirar_resultado(mao)
-		var comprimento := 3.2
+		var comprimento := 0.9  # sem alvo, laser curto (antes cruzava a cena)
 		var ponto: MeshInstance3D = pontos_mira[mao]
 		ponto.visible = batida.has("collider")
 		if batida.has("collider"):
