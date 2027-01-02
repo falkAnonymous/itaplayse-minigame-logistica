@@ -107,10 +107,19 @@ const ESCALA_LUVA := 1.1
 # Claude (02/01/2027): os itens têm tamanho real, mas perto do rosto pareciam
 # gigantes e cobriam a visão (apontado pelo Muse). Menores e mais baixos.
 const ESCALA_ITEM := 0.65
-# Claude (02/01/2027): linha de medição no quadro da parede, só para os
-# testes. Assim a gravação mostra o que acontece antes de a imagem travar.
+# Claude (02/01/2027): versão de teste. Liga a caixa-preta (registro de tudo o
+# que acontece, ideia do David) e a linha de medição no quadro da parede.
 # Trocar para false na versão da aula.
-const MOSTRAR_DIAGNOSTICO := true
+const MODO_TESTE := true
+const NOMES_BOTAO := {"trigger_click": "gatilho", "grip_click": "lateral", "ax_button": "A/X",
+	"by_button": "B/Y", "menu_button": "menu", "primary_click": "analógico apertado"}
+const NOMES_ETAPA := {0: "menu", 1: "falar com o entregador", 2: "conferir nota", 3: "conferir caixas",
+	4: "lançar no sistema", 5: "guardar", 6: "fim", 7: "autorizar caminhão", 8: "caminhão entrando",
+	10: "pergunta do tutorial", 11: "tutorial"}
+var caixa_preta: Node = null
+var etapa_registrada := -1
+var rastreio_maos := {}
+var rotulo_registro: Label3D
 var rotulo_diagnostico: Label3D
 var diagnostico_tempo := 0.0
 var diagnostico_registro := 0
@@ -301,6 +310,12 @@ var prateleiras := {}  # nome do produto -> posição do vão
 
 
 func _ready() -> void:
+	if MODO_TESTE:
+		# Se a caixa-preta tiver defeito, o jogo abre sem ela.
+		var roteiro := load("res://scripts/caixa_preta.gd") as GDScript
+		if roteiro and roteiro.can_instantiate():
+			caixa_preta = roteiro.new()
+			add_child(caixa_preta)
 	_carregar_config()
 	_iniciar_xr()
 	_montar_jogador()
@@ -320,6 +335,37 @@ func _ready() -> void:
 	controlador.process_mode = Node.PROCESS_MODE_ALWAYS
 	add_child(controlador)
 	_mostrar_abertura()
+	_registrar("PRONTO", "cena montada | gráfico nível %d | mão dominante %d | sentado %s" % [grafico_nivel, mao_dominante, str(sentado)])
+
+
+func _registrar(tipo: String, texto: String) -> void:
+	if caixa_preta:
+		caixa_preta.registrar(tipo, texto)
+
+
+func _nome_mao(mao: XRController3D) -> String:
+	return "esquerda" if mao == mao_esq else "direita"
+
+
+func _registrar_botao(acao: String, mao: XRController3D, apertou: bool) -> void:
+	if caixa_preta == null or not NOMES_BOTAO.has(acao):
+		return
+	if not apertou:
+		if acao in ["trigger_click", "grip_click"]:
+			_registrar("SOLTOU", "%s da mão %s" % [NOMES_BOTAO[acao], _nome_mao(mao)])
+		return
+	# O alvo é o que interessa: mostra se o laser estava no botão certo.
+	var alvo := "nada"
+	var batida := _mirar_resultado(mao)
+	if batida.has("collider"):
+		var area: Area3D = batida["collider"]
+		alvo = "%s:%s a %.2f m" % [str(area.get_meta("tipo", "?")), str(area.get_meta("id", "?")),
+			mao.global_position.distance_to(batida["position"])]
+	_registrar("BOTAO", "%s da mão %s | laser em %s | etapa %s%s" % [NOMES_BOTAO[acao], _nome_mao(mao), alvo,
+		str(NOMES_ETAPA.get(etapa, etapa)), " | na pausa" if pausado else ""])
+	if acao == "primary_click":
+		_registrar("MARCA", "O JOGADOR MARCOU UM PROBLEMA AQUI")
+		mao.trigger_haptic_pulse("haptic", 0.0, 0.8, 0.25, 0.0)
 
 
 func _iniciar_xr() -> void:
@@ -329,6 +375,9 @@ func _iniciar_xr() -> void:
 		# Botão Meta segurado (recentralizar do aparelho) também realinha.
 		if interface_xr.has_signal("pose_recentered"):
 			interface_xr.connect("pose_recentered", func() -> void: alinhar_em = 0.3)
+		for nome_sinal in ["session_begun", "session_visible", "session_focussed", "session_stopping", "pose_recentered"]:
+			if interface_xr.has_signal(nome_sinal):
+				interface_xr.connect(nome_sinal, _registrar.bind("QUEST", nome_sinal))
 		# Ao voltar para o jogo estando no menu, o menu fica na frente.
 		if interface_xr.has_signal("session_focussed"):
 			interface_xr.connect("session_focussed", func() -> void:
@@ -337,6 +386,7 @@ func _iniciar_xr() -> void:
 		print("OpenXR iniciado.")
 	else:
 		print("OpenXR não disponível; modo de teste sem headset.")
+		_registrar("AVISO", "OpenXR não iniciou")
 
 
 # ---------------------------------------------------------------- construção
@@ -711,7 +761,7 @@ func _montar_jogador() -> void:
 	rotulo_timer = _rotulo(quadro, "", Vector3(0, 0.44, 0.02), 36, Color("#9fd8c9"), false)
 	rotulo_objetivo = _rotulo(quadro, "", Vector3(0, 0.02, 0.02), 38, Color.WHITE, false)
 	rotulo_dica = _rotulo(quadro, "", Vector3(0, -0.38, 0.02), 30, Color("#bfe3ff"), false)
-	if MOSTRAR_DIAGNOSTICO:
+	if MODO_TESTE:
 		rotulo_diagnostico = _rotulo(quadro, "", Vector3(0, -0.53, 0.02), 18, Color("#7f97a5"), false)
 	for hud in [rotulo_objetivo, rotulo_dica]:
 		hud.width = 950.0
@@ -2159,6 +2209,8 @@ func _montar_paineis() -> void:
 	_botao(painel_menu, "APRESENTAÇÃO", Vector3(-0.52, -0.88, 0.06), "comecar_apresentacao", Color("#546e7a"), 1.28, 0.26)
 	_botao(painel_menu, "PROJETAR", Vector3(0.72, -0.88, 0.06), "projetar", Color("#7b1fa2"), 1.05, 0.26)
 	_botao(painel_menu, "SAIR", Vector3(0, -1.28, 0.06), "sair_jogo", COR_VERMELHO, 1.9, 0.3)
+	if MODO_TESTE:
+		rotulo_registro = _rotulo(painel_menu, "", Vector3(0, -1.5, 0.03), 26, Color("#9fb6c2"), false)
 	painel_menu.visible = false
 
 	# Pergunta do tutorial: painel futurístico sci-fi limpo, ancorado no
@@ -2367,6 +2419,7 @@ func _alternar_pochete(abrir: bool) -> void:
 	if abrir == pochete_aberta or pochete_cooldown > 0.0:
 		return
 	pochete_aberta = abrir
+	_registrar("POCHETE", "abriu" if abrir else "fechou")
 	pochete_cooldown = 0.9
 	_tocar("clique", -8.0)
 	var area_guardar: Area3D = pochete.get_meta("area_guardar")
@@ -2719,6 +2772,7 @@ func _fechar_pausa(restaurar := true) -> void:
 func _process_pausa(_delta: float) -> void:
 	# Roda mesmo com a árvore pausada (nó Always): laser, cliques e o
 	# botão de menu respondem; missão/personagens/sons ficam congelados.
+	_atualizar_diagnostico(_delta)
 	toque_espera = maxf(0.0, toque_espera - _delta)
 	if not pausado:
 		return
@@ -3095,6 +3149,8 @@ func _matar_tweens_fluxo() -> void:
 
 # ---------------------------------------------------------------- fluxo
 func _objetivo(texto: String, dica := "") -> void:
+	if texto != rotulo_objetivo.text or dica != rotulo_dica.text:
+		_registrar("OBJETIVO", texto + " | " + dica)
 	rotulo_objetivo.text = texto
 	rotulo_dica.text = dica
 
@@ -3176,6 +3232,7 @@ func _atualizar_alinhamento(delta: float) -> void:
 		alinhar_em -= delta
 		if alinhar_em < 0.0:
 			_reposicionar()
+			_registrar("ALINHOU", "jogador colocado de frente para a cena")
 
 
 func _definir_cena_menu(visivel: bool) -> void:
@@ -3573,6 +3630,7 @@ func _texto_nota() -> String:
 
 
 func _ao_clicar(tipo: String, id: String, mao: XRController3D) -> void:
+	_registrar("CLIQUE", "%s:%s com a mão %s" % [tipo, id, _nome_mao(mao)])
 	match tipo:
 		"botao":
 			_ao_clicar_botao(id)
@@ -3790,6 +3848,8 @@ func _ao_clicar_botao(id: String) -> void:
 				_encerrar_tutorial_guiado(false)
 		"sair_jogo":
 			_tocar("clique")
+			if caixa_preta:
+				caixa_preta.encerrar()
 			get_tree().quit()
 		"tutorial_proximo":
 			tutorial_pagina += 1
@@ -3901,6 +3961,7 @@ func _ao_clicar_botao(id: String) -> void:
 
 func _pontuar(valor: int, acerto: bool) -> void:
 	pontos = maxi(0, pontos + valor)
+	_registrar("PONTOS", "%+d (%s) | total %d" % [valor, "acerto" if acerto else "erro", pontos])
 	if acerto:
 		acertos += 1
 		_tocar("acerto")
@@ -3925,6 +3986,7 @@ func _pegar_caixa(indice: int, mao: XRController3D) -> void:
 	caixa_segurada = c
 	mao_segurando = mao
 	c["estado"] = "segurada"
+	_registrar("CAIXA", "pegou a nº %d (%s)" % [indice, str(c["nome"])])
 	if not c["inspecionada"]:
 		c["inspecionada"] = true
 		_pontuar(20, true)
@@ -3944,6 +4006,7 @@ func _soltar_caixa() -> void:
 	mao_segurando = null
 	var no: Node3D = c["no"]
 	var pos := no.global_position
+	_registrar("CAIXA", "soltou %s em (%.2f, %.2f, %.2f)" % [str(c["nome"]), pos.x, pos.y, pos.z])
 	if etapa == 3:
 		if _dentro_da_zona(pos, ZONA_CONFERENCIA):
 			if not c["divergente"]:
@@ -4140,6 +4203,7 @@ func _verificar_fim_jogo() -> void:
 
 # ---------------------------------------------------------------- controles
 func _ao_apertar_botao(acao: String, mao: XRController3D) -> void:
+	_registrar_botao(acao, mao, true)
 	if pausado:
 		return  # na pausa, quem lê os controles é _process_pausa (polling)
 	match acao:
@@ -4175,6 +4239,7 @@ func _ao_apertar_botao(acao: String, mao: XRController3D) -> void:
 
 
 func _ao_soltar_botao(acao: String, mao: XRController3D) -> void:
+	_registrar_botao(acao, mao, false)
 	if pausado:
 		return
 	if acao == "trigger_click" or acao == "grip_click":
@@ -4225,6 +4290,7 @@ func _teleportar() -> void:
 	var deslocamento := destino - Vector3(camera.global_position.x, 0, camera.global_position.z)
 	origem.global_position += deslocamento
 	_colidir_origem()
+	_registrar("TELEPORTE", "para (%.2f, %.2f)" % [destino.x, destino.z])
 	vinheta_pulso = 0.85
 	_tocar("clique")
 
@@ -4330,7 +4396,9 @@ func _atualizar_projecao(delta: float) -> void:
 func _process(delta: float) -> void:
 	tempo_anim += delta
 	_atualizar_alinhamento(delta)
-	_atualizar_diagnostico(delta)
+	if etapa != etapa_registrada:
+		_registrar("ETAPA", "%s -> %s" % [str(NOMES_ETAPA.get(etapa_registrada, "início")), str(NOMES_ETAPA.get(etapa, etapa))])
+		etapa_registrada = etapa
 	if personagem and personagem.visible:
 		# Mascote do pátio respirando e balançando os braços (de frente
 		# para o drone no menu; de frente para a doca na missão).
@@ -4590,13 +4658,14 @@ func _tocar_com_dedo(mao: XRController3D) -> Node3D:
 	if antes == null and toque_espera <= 0.0 and not transicao_fade:
 		toque_espera = 0.5
 		ultimo_ponto_mira = ponta
+		_registrar("DEDO", "encostou no botão %s com a mão %s" % [str(achada.get_meta("id")), _nome_mao(mao)])
 		mao.trigger_haptic_pulse("haptic", 0.0, 0.5, 0.06, 0.0)
 		_ao_clicar("botao", str(achada.get_meta("id")), mao)
 	return realce
 
 
 func _atualizar_diagnostico(delta: float) -> void:
-	if not MOSTRAR_DIAGNOSTICO or rotulo_diagnostico == null:
+	if not MODO_TESTE or rotulo_diagnostico == null:
 		return
 	diagnostico_tempo += delta
 	if diagnostico_tempo < 1.0:
@@ -4610,8 +4679,20 @@ func _atualizar_diagnostico(delta: float) -> void:
 		int(Performance.get_monitor(Performance.OBJECT_NODE_COUNT))]
 	rotulo_diagnostico.text = linha
 	diagnostico_registro += 1
-	if diagnostico_registro % 10 == 0:
-		print("DIAG etapa=", etapa, " ", linha)
+	for mao in [mao_esq, mao_dir]:
+		var rastreada: bool = mao.get_has_tracking_data()
+		if rastreio_maos.get(mao, null) != rastreada:
+			rastreio_maos[mao] = rastreada
+			_registrar("CONTROLE", "%s %s" % [_nome_mao(mao), "visível para o óculos" if rastreada else "PERDIDO pelo óculos"])
+	if diagnostico_registro % 5 != 0:
+		return
+	var cabeca := camera.global_position
+	_registrar("PULSO", "%s | pior quadro %d ms | cabeça (%.2f, %.2f, %.2f) giro %d° | etapa %s%s" % [linha,
+		caixa_preta.pior_quadro() if caixa_preta else 0, cabeca.x, cabeca.y, cabeca.z,
+		int(camera.global_rotation_degrees.y), str(NOMES_ETAPA.get(etapa, etapa)), " | pausado" if pausado else ""])
+	if caixa_preta and rotulo_registro:
+		var onde: String = caixa_preta.endereco()
+		rotulo_registro.text = ("Registro do teste: " + onde) if onde != "" else ""
 
 
 func _atualizar_raios() -> void:
