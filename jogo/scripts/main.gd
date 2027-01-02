@@ -104,13 +104,23 @@ var mao_anim := {}  # mão -> AnimationPlayer da luva articulada
 # 1.0 = 19 cm do punho à ponta do dedo; 1.1 dá cerca de 21 cm, tamanho de
 # mão com luva de trabalho. Para ajustar o tamanho, mude só este número.
 const ESCALA_LUVA := 1.1
+# Claude (02/01/2027): linha de medição no quadro da parede, só para os
+# testes. Assim a gravação mostra o que acontece antes de a imagem travar.
+# Trocar para false na versão da aula.
+const MOSTRAR_DIAGNOSTICO := true
+var rotulo_diagnostico: Label3D
+var diagnostico_tempo := 0.0
+var diagnostico_registro := 0
+# Alinhamento do mundo com a cabeça: -1 = nada pendente, senão segundos.
+var alinhar_em := -1.0
+var rastreio_visto := false
+# Toque com o dedo: o que cada mão está encostando agora.
+var toque_atual := {}
+var toque_espera := 0.0
 var pochete: Node3D
 var pochete_tampa: Node3D
 var pochete_aberta := false
 var pochete_cooldown := 0.0
-var pochete_prox_armado := true
-var gesto_palma_tempo := 0.0
-var gesto_armado := true
 var itens_pochete := {}  # id -> {no, area, slot, rotulo}
 var item_equipado := ""
 var item_equipado_no: Node3D
@@ -313,6 +323,14 @@ func _iniciar_xr() -> void:
 	var interface_xr := XRServer.find_interface("OpenXR")
 	if interface_xr and interface_xr.initialize():
 		get_viewport().use_xr = true
+		# Botão Meta segurado (recentralizar do aparelho) também realinha.
+		if interface_xr.has_signal("pose_recentered"):
+			interface_xr.connect("pose_recentered", func() -> void: alinhar_em = 0.3)
+		# Ao voltar para o jogo estando no menu, o menu fica na frente.
+		if interface_xr.has_signal("session_focussed"):
+			interface_xr.connect("session_focussed", func() -> void:
+				if etapa == 0 and rastreio_visto:
+					alinhar_em = 0.3)
 		print("OpenXR iniciado.")
 	else:
 		print("OpenXR não disponível; modo de teste sem headset.")
@@ -689,6 +707,8 @@ func _montar_jogador() -> void:
 	rotulo_timer = _rotulo(quadro, "", Vector3(0, 0.44, 0.02), 36, Color("#9fd8c9"), false)
 	rotulo_objetivo = _rotulo(quadro, "", Vector3(0, 0.02, 0.02), 38, Color.WHITE, false)
 	rotulo_dica = _rotulo(quadro, "", Vector3(0, -0.38, 0.02), 30, Color("#bfe3ff"), false)
+	if MOSTRAR_DIAGNOSTICO:
+		rotulo_diagnostico = _rotulo(quadro, "", Vector3(0, -0.53, 0.02), 18, Color("#7f97a5"), false)
 	for hud in [rotulo_objetivo, rotulo_dica]:
 		hud.width = 950.0
 		hud.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -703,10 +723,10 @@ func _montar_vinheta() -> void:
 	# um pulso suave no teleporte. Quad perto da câmera, shader simples.
 	vinheta = MeshInstance3D.new()
 	var quad := QuadMesh.new()
-	quad.size = Vector2(1.15, 0.72)
+	quad.size = Vector2(3.0, 3.0)  # maior que a visão: antes a borda aparecia
 	vinheta.mesh = quad
 	var shader := Shader.new()
-	shader.code = "shader_type spatial;\nrender_mode unshaded, depth_draw_never, depth_test_disabled, cull_disabled;\nuniform float intensidade : hint_range(0.0, 1.0) = 0.0;\nvoid fragment() {\n\tfloat d = distance(UV, vec2(0.5, 0.5)) * 1.4142;\n\tfloat a = smoothstep(0.45, 1.0, d) * intensidade;\n\tALBEDO = vec3(0.0);\n\tALPHA = a;\n}"
+	shader.code = "shader_type spatial;\nrender_mode unshaded, depth_draw_never, depth_test_disabled, cull_disabled;\nuniform float intensidade : hint_range(0.0, 1.0) = 0.0;\nvoid fragment() {\n\tfloat d = distance(UV, vec2(0.5, 0.5)) * 1.4142;\n\tfloat a = smoothstep(0.17, 0.36, d) * intensidade;\n\tALBEDO = vec3(0.0);\n\tALPHA = a;\n}"
 	vinheta_material = ShaderMaterial.new()
 	vinheta_material.shader = shader
 	vinheta_material.set_shader_parameter("intensidade", 0.0)
@@ -718,7 +738,7 @@ func _montar_vinheta() -> void:
 	# colado na câmera, alfa animado por tween. Só nas transições.
 	fade_quad = MeshInstance3D.new()
 	var quad_fade := QuadMesh.new()
-	quad_fade.size = Vector2(1.7, 1.1)
+	quad_fade.size = Vector2(3.0, 3.0)
 	fade_quad.mesh = quad_fade
 	var shader_fade := Shader.new()
 	shader_fade.code = "shader_type spatial;\nrender_mode unshaded, depth_draw_never, depth_test_disabled, cull_disabled;\nuniform float alfa : hint_range(0.0, 1.0) = 0.0;\nvoid fragment() {\n\tALBEDO = vec3(0.0);\n\tALPHA = alfa;\n}"
@@ -1154,7 +1174,10 @@ func _montar_cenario() -> void:
 	env.fog_light_energy = 0.9
 	env.fog_density = 0.004
 	env.fog_sky_affect = 0.6
-	env.adjustment_enabled = true
+	# Claude (02/01/2027): ajustes de cor desligados. Nos dois vídeos a imagem
+	# travou após alguns minutos, e o Godot tem relato igual com céu + ajustes
+	# no Quest 3 em Compatibility (issue 105137). Não religar sem testar.
+	env.adjustment_enabled = false
 	env.adjustment_brightness = 1.0
 	env.adjustment_contrast = 1.04
 	env.adjustment_saturation = 0.82
@@ -1312,8 +1335,6 @@ func _montar_separacao() -> void:
 	_carregar_modelo("caixa-avariada", self, Vector3(9.35, 0, 6.35), 0.58, -30.0)
 	_carregar_modelo("engradado-plastico", self, Vector3(6.75, 0, 7.9), 0.42, 10.0)
 	_carregar_modelo("engradado-plastico", self, Vector3(6.75, 0.42, 7.9), 0.42, -8.0)
-	_carregar_modelo("rolo-filme-stretch", self, Vector3(9.5, 0.95, 7.55), 0.5, 0.0)
-	_carregar_modelo("impressora-etiquetas", self, Vector3(9.15, 0.95, 7.0), 0.34, -90.0)
 
 
 func _montar_escritorio() -> void:
@@ -1339,7 +1360,6 @@ func _montar_escritorio() -> void:
 	_caixa_mesh(mesa, Vector3(-0.25, 1.12, 0.18), Vector3(0.72, 0.48, 0.05), COR_PAINEL)
 	_rotulo(mesa, "SISTEMA", Vector3(-0.25, 1.12, 0.13), 36, Color("#35c4ff"), false).rotation_degrees = Vector3(0, 180, 0)
 	_caixa_mesh(mesa, Vector3(-0.25, 0.82, -0.12), Vector3(0.55, 0.03, 0.2), Color("#263238"))
-	_carregar_modelo("impressora-etiquetas", mesa, Vector3(0.62, 0.8, -0.22), 0.32, 180.0)
 	_sombra_contato(mesa, 2.2, 1.3, 0.36)
 	retangulos_solidos.append(Rect2(-10.2, 9.05, 1.8, 0.9))
 	var cadeira := Node3D.new()
@@ -1412,7 +1432,12 @@ func _montar_empilhadeira() -> void:
 	_esfera(empilhadeira, Vector3(0, 2.42, 0.25), 0.09, COR_LARANJA)  # giroflex
 	# Slot GLB: modelo entra no nó animado e esconde o molde (frente do
 	# molde é -Z; rot_y 180 assume modelo olhando para +Z — conferir no headset).
-	_modelo_sobre_molde("empilhadeira", empilhadeira, Vector3(0, 0, -0.25), 2.65, 180.0)
+	# Claude (02/01/2027): modelo novo, estacionado. Sem operador modelado,
+	# ela andando sozinha ficaria estranha; volta a andar com o boneco novo.
+	_modelo_sobre_molde("empilhadeira-nova", empilhadeira, Vector3.ZERO, 2.26, 180.0)
+	empilhadeira.position = Vector3(8.2, 0, -1.2)
+	empilhadeira.rotation_degrees = Vector3(0, 180, 0)
+	retangulos_solidos.append(Rect2(7.5, -2.8, 1.4, 3.2))
 	_sombra_contato(empilhadeira, 1.6, 3.6, 0.5, Vector3(0, 0, -0.35))
 
 
@@ -1637,7 +1662,11 @@ func _montar_mesa_conferencia() -> void:
 	_caixa_mesh(m, Vector3(0, 0.88, 0), Vector3(2.3, 0.09, 1.25), COR_TEAL)
 	for p in [Vector3(-1.05, 0.44, -0.52), Vector3(1.05, 0.44, -0.52), Vector3(-1.05, 0.44, 0.52), Vector3(1.05, 0.44, 0.52)]:
 		_caixa_mesh(m, p, Vector3(0.09, 0.88, 0.09), Color("#5a6b7a"))
-	_modelo_sobre_molde("mesa-conferencia", m, Vector3.ZERO, 0.95, 0.0)
+	# Claude (02/01/2027): mesa do kit, no lugar da que tinha textura rasgada.
+	# Mais funda (x1,35) para caber as duas fileiras de caixas do jogo.
+	var modelo_mesa := _modelo_sobre_molde("mesa-conferencia-nova", m, Vector3.ZERO, 0.925, 0.0)
+	if modelo_mesa:
+		modelo_mesa.scale = Vector3(1, 1, 1.35)
 	_sombra_contato(m, 2.8, 1.8, 0.4)
 	# Prancheta com a nota fiscal
 	var prancheta := Node3D.new()
@@ -1692,10 +1721,11 @@ func _montar_prateleiras() -> void:
 		_caixa_mesh(base, Vector3(x, 0.45, 0), Vector3(0.9, 0.07, 0.62), COR_LARANJA)
 		_caixa_mesh(base, Vector3(x, 1.12, 0), Vector3(0.9, 0.07, 0.62), COR_LARANJA)
 		_caixa_mesh(base, Vector3(x, 1.52, 0), Vector3(0.9, 0.07, 0.62), COR_LARANJA)
-		_rotulo(base, produto["nome"], Vector3(x, 1.72, 0.1), 34, Color.WHITE)
+		_rotulo(base, produto["nome"], Vector3(x, 2.52, 0.1), 34, Color.WHITE)
 		# Posição mundial do vão (para encaixe da caixa)
 		var local := Vector3(x, 0.78, 0.05)
 		prateleiras[produto["nome"]] = base.to_global(local)
+	_modelo_sobre_molde("prateleira-missao", base, Vector3.ZERO, 2.35, 0.0)
 	_sombra_contato(base, 5.3, 1.2, 0.36)
 
 
@@ -1830,22 +1860,24 @@ func _montar_fachada_menu() -> void:
 		_caixa_mesh(fachada_menu, Vector3(-25.0 + float(i) * 5.0, 0.03, -30.5), Vector3(2.4, 0.02, 0.22), COR_AMARELO)
 	# Corpo principal da fachada (cobre a frente do galpão só no menu)
 	_caixa_mesh(fachada_menu, Vector3(0, 4.25, -4.7), Vector3(27, 8.5, 0.5), laranja, "FachadaMenuCorpo", "res://texturas/fachada.png", Vector3(5, 1, 1))  # só U, V=altura
-	_caixa_mesh(fachada_menu, Vector3(0, 0.45, -4.42), Vector3(27, 0.9, 0.08), laranja_escuro)  # rodapé
+	_caixa_mesh(fachada_menu, Vector3(0, 0.45, -4.98), Vector3(27, 0.9, 0.08), laranja_escuro)  # rodapé
 	_caixa_mesh(fachada_menu, Vector3(0, 8.68, -4.7), Vector3(28.2, 0.36, 2.4), Color("#37474f"))  # platibanda/telhado
 	_caixa_mesh(fachada_menu, Vector3(-15.6, 3.0, -6.6), Vector3(4.4, 6.0, 8.6), laranja_escuro, "AlaMenuE", "res://texturas/fachada.png", Vector3(2, 1, 1))  # alas laterais
 	_caixa_mesh(fachada_menu, Vector3(15.6, 3.0, -6.6), Vector3(4.4, 6.0, 8.6), laranja_escuro, "AlaMenuD", "res://texturas/fachada.png", Vector3(2, 1, 1))
 	_caixa_mesh(fachada_menu, Vector3(-15.6, 6.15, -6.6), Vector3(5.0, 0.3, 9.2), Color("#37474f"))
 	_caixa_mesh(fachada_menu, Vector3(15.6, 6.15, -6.6), Vector3(5.0, 0.3, 9.2), Color("#37474f"))
+	# Claude (02/01/2027): letreiro, portas e números estavam atrás da
+	# parede, por isso a fachada aparecia lisa. Agora ficam na frente dela.
 	# Faixa branca do letreiro + marca própria (losango com "play")
-	_caixa_mesh(fachada_menu, Vector3(0, 7.45, -4.42), Vector3(27, 1.75, 0.1), Color.WHITE)
-	var losango := _caixa_mesh(fachada_menu, Vector3(-6.9, 7.45, -4.34), Vector3(1.05, 1.05, 0.1), laranja)
+	_caixa_mesh(fachada_menu, Vector3(0, 7.45, -4.98), Vector3(27, 1.75, 0.1), Color.WHITE)
+	var losango := _caixa_mesh(fachada_menu, Vector3(-6.9, 7.45, -5.06), Vector3(1.05, 1.05, 0.1), laranja)
 	losango.rotation_degrees = Vector3(0, 0, 45)
-	_rotulo_fachada("▶", Vector3(-6.9, 7.45, -4.26), 340, Color.WHITE)
-	_rotulo_fachada("ITAPLAYSE", Vector3(0.7, 7.45, -4.34), 780, laranja)
-	_rotulo_fachada("CENTRO DE DISTRIBUIÇÃO  •  ITAPERUNA – RJ", Vector3(0, 6.28, -4.38), 120, Color.WHITE)
+	_rotulo_fachada("▶", Vector3(-6.9, 7.45, -5.14), 340, Color.WHITE)
+	_rotulo_fachada("ITAPLAYSE", Vector3(0.7, 7.45, -5.06), 780, laranja)
+	_rotulo_fachada("CENTRO DE DISTRIBUIÇÃO  •  ITAPERUNA – RJ", Vector3(0, 6.28, -5.02), 120, Color.WHITE)
 	# Janelas envidraçadas nas laterais da fachada
 	for wx in [-12.2, -10.4, -8.6, 8.6, 10.4, 12.2]:
-		_caixa_mesh(fachada_menu, Vector3(wx, 5.45, -4.4), Vector3(1.5, 0.95, 0.08), Color("#9fb6c2"))
+		_caixa_mesh(fachada_menu, Vector3(wx, 5.45, -5.00), Vector3(1.5, 0.95, 0.08), Color("#9fb6c2"))
 	# Banners verticais coloridos nas pontas
 	for dados_banner in [[-13.1, COR_TEAL], [13.1, COR_AMARELO]]:
 		_cilindro(fachada_menu, Vector3(dados_banner[0], 3.4, -5.6), 0.06, 6.8, Color("#546e7a"))
@@ -1853,28 +1885,28 @@ func _montar_fachada_menu() -> void:
 	# 5 docas numeradas com marquise, porta de enrolar e guias no pátio
 	for i in range(5):
 		var x := -10.0 + float(i) * 5.0
-		_caixa_mesh(fachada_menu, Vector3(x, 2.1, -4.4), Vector3(3.5, 4.2, 0.16), Color("#1c262e"))  # abertura
+		_caixa_mesh(fachada_menu, Vector3(x, 2.1, -5.00), Vector3(3.5, 4.2, 0.16), Color("#1c262e"))  # abertura
 		for j in range(4):  # réguas da porta semiaberta
-			_caixa_mesh(fachada_menu, Vector3(x, 3.95 - float(j) * 0.2, -4.3), Vector3(3.4, 0.16, 0.05), Color("#90a4ae"))
-		_caixa_mesh(fachada_menu, Vector3(x, 3.12, -4.3), Vector3(3.4, 0.14, 0.06), COR_AMARELO)
+			_caixa_mesh(fachada_menu, Vector3(x, 3.95 - float(j) * 0.2, -5.10), Vector3(3.4, 0.16, 0.05), Color("#90a4ae"))
+		_caixa_mesh(fachada_menu, Vector3(x, 3.12, -5.10), Vector3(3.4, 0.14, 0.06), COR_AMARELO)
 		for px in [-1.85, 1.85]:
-			_caixa_mesh(fachada_menu, Vector3(x + px, 2.1, -4.32), Vector3(0.24, 4.2, 0.14), Color.WHITE)
-			_caixa_mesh(fachada_menu, Vector3(x + px, 0.5, -4.25), Vector3(0.34, 1.0, 0.2), Color("#263238"))  # batente
+			_caixa_mesh(fachada_menu, Vector3(x + px, 2.1, -5.08), Vector3(0.24, 4.2, 0.14), Color.WHITE)
+			_caixa_mesh(fachada_menu, Vector3(x + px, 0.5, -5.15), Vector3(0.34, 1.0, 0.2), Color("#263238"))  # batente
 		var marquise := _caixa_mesh(fachada_menu, Vector3(x, 4.55, -5.25), Vector3(4.1, 0.16, 1.7), laranja_escuro)
 		marquise.rotation_degrees = Vector3(-9, 0, 0)
-		_rotulo_fachada("DOCA 0" + str(i + 1), Vector3(x, 4.98, -4.36), 105, Color.WHITE)
+		_rotulo_fachada("DOCA 0" + str(i + 1), Vector3(x, 4.98, -5.04), 105, Color.WHITE)
 		for gx in [-1.45, 1.45]:  # guias de ré no pátio
 			_caixa_mesh(fachada_menu, Vector3(x + gx, 0.015, -8.6), Vector3(0.16, 0.025, 7.6), Color.WHITE)
 		for j in range(4):  # faixa zebrada na boca da doca
-			_caixa_mesh(fachada_menu, Vector3(x - 1.35 + float(j) * 0.9, 0.015, -4.95), Vector3(0.88, 0.025, 0.34),
+			_caixa_mesh(fachada_menu, Vector3(x - 1.35 + float(j) * 0.9, 0.015, -5.45), Vector3(0.88, 0.025, 0.34),
 				COR_AMARELO if j % 2 == 0 else Color("#263238"))
 	# Caminhões alinhados nas docas: GLB nas pontas + molde no meio-esquerda
-	for pos_glb in [Vector3(-10, 0, -8.6), Vector3(10, 0, -8.6)]:
+	for pos_glb in [Vector3(-10, 0, -9.15), Vector3(10, 0, -9.15)]:
 		var parado := _caminhao_visual(fachada_menu, COR_BAU)
 		parado.position = pos_glb
 		parado.rotation_degrees = Vector3(0, 180, 0)
 	var molde_parado := _caminhao_visual(fachada_menu, COR_TEAL)
-	molde_parado.position = Vector3(-5, 0, -8.6)
+	molde_parado.position = Vector3(-5, 0, -9.15)
 	molde_parado.rotation_degrees = Vector3(0, 180, 0)
 	# Caminhão GLB animado: entra, dá ré na doca central, sai (loop 30 s).
 	# Se o GLB não carregar, entra um molde no lugar (nunca fica vazio).
@@ -1882,17 +1914,17 @@ func _montar_fachada_menu() -> void:
 	caminhoes_menu.append({"no": animado_glb, "duracao": 30.0, "desloc": 0.0, "chaves": [
 		[0.0, Vector3(-24, 0, -17), 90.0], [6.0, Vector3(-6, 0, -17), 90.0],
 		[8.5, Vector3(0, 0, -15.5), 90.0], [10.5, Vector3(0, 0, -13.8), 180.0],
-		[14.5, Vector3(0, 0, -8.6), 180.0], [19.0, Vector3(0, 0, -8.6), 180.0],
+		[14.5, Vector3(0, 0, -9.15), 180.0], [19.0, Vector3(0, 0, -9.15), 180.0],
 		[22.5, Vector3(0, 0, -14.2), 180.0], [24.5, Vector3(7, 0, -16.5), 90.0],
 		[30.0, Vector3(24, 0, -16.5), 90.0]]})
 	# Molde animado: sai da doca 04, circula e volta de ré (loop 26 s)
 	var molde_animado := _caminhao_visual(fachada_menu, COR_AZUL)
 	caminhoes_menu.append({"no": molde_animado, "duracao": 26.0, "desloc": 7.0, "chaves": [
-		[0.0, Vector3(5, 0, -8.6), 180.0], [4.0, Vector3(5, 0, -8.6), 180.0],
+		[0.0, Vector3(5, 0, -9.15), 180.0], [4.0, Vector3(5, 0, -9.15), 180.0],
 		[7.5, Vector3(5, 0, -14.2), 180.0], [9.5, Vector3(10, 0, -16.5), 90.0],
 		[14.0, Vector3(24, 0, -16.5), 90.0], [14.6, Vector3(-24, 0, -20.5), 90.0],
 		[20.0, Vector3(-3, 0, -20.5), 90.0], [22.0, Vector3(3.5, 0, -15.0), 150.0],
-		[24.0, Vector3(5, 0, -13.6), 180.0], [26.0, Vector3(5, 0, -8.6), 180.0]]})
+		[24.0, Vector3(5, 0, -13.6), 180.0], [26.0, Vector3(5, 0, -9.15), 180.0]]})
 	# Molde de passagem pela rua do pátio (loop 22 s, sentido contrário)
 	var molde_rua := _caminhao_visual(fachada_menu, Color("#6b5a7a"))
 	caminhoes_menu.append({"no": molde_rua, "duracao": 22.0, "desloc": 3.0, "chaves": [
@@ -1913,6 +1945,8 @@ func _montar_fachada_menu() -> void:
 	_caixa_mesh(empilhadeira_menu, Vector3(0, 1.3, -1.4), Vector3(0.95, 0.75, 0.95), COR_PAPELAO, "CaixaEmpMenu", "res://texturas/papelao.png")
 	for p in [Vector3(-0.48, 0.34, -0.45), Vector3(0.48, 0.34, -0.45), Vector3(-0.44, 0.28, 0.85), Vector3(0.44, 0.28, 0.85)]:
 		_cilindro(empilhadeira_menu, p, 0.34 if p.z < 0 else 0.28, 0.22, Color("#1c1c1c"), Vector3(0, 0, 90))
+	_modelo_sobre_molde("empilhadeira-nova", empilhadeira_menu, Vector3.ZERO, 2.26, 180.0)
+	empilhadeira_menu.position = Vector3(-7.5, 0, -9.3)
 	_sombra_contato(empilhadeira_menu, 1.6, 3.4, 0.48, Vector3(0, 0, -0.35))
 	# Pessoas ambientes caminhando na calçada do pátio
 	_pessoa_menu(COR_TEAL, Color("#8d5a3b"), -6.0, -12.6, 5.0, 0.0)
@@ -1980,11 +2014,6 @@ func _atualizar_menu_panoramico() -> void:
 		var balanco := sin(tempo_anim * 6.5 + fase) * 26.0
 		(dados["perna_esq"] as Node3D).rotation_degrees.x = balanco
 		(dados["perna_dir"] as Node3D).rotation_degrees.x = -balanco
-	if empilhadeira_menu:
-		var ciclo := fmod(tempo_anim * 0.07, 2.0)
-		var t_emp := ciclo if ciclo < 1.0 else 2.0 - ciclo
-		empilhadeira_menu.position = Vector3(lerpf(-8.6, -3.2, t_emp), 0, -11.6)
-		empilhadeira_menu.rotation_degrees = Vector3(0, -90.0 if ciclo < 1.0 else 90.0, 0)
 
 
 func _montar_menu_objetos() -> void:
@@ -2192,10 +2221,13 @@ func _montar_paineis() -> void:
 	# v2.4: nota menor, tipo prancheta, com botão verde GRANDE e óbvio
 	# (na gravação o David ficou ~3 min tentando acertar o botão).
 	# v2.5: nota FIXA sobre a prancheta da mesa (nada flutuando na cara)
-	painel_nota = _painel(Vector3(0.75, 1.42, -1.22), 1.0, 1.2)
-	painel_nota.rotation_degrees = Vector3(-16, -12, 0)
-	rotulo_nota = _rotulo(painel_nota, "", Vector3(0, 0.22, 0.03), 40, COR_TEXTO, false)
-	botao_nota = _botao(painel_nota, "✓ CONFERI A NOTA", Vector3(0, -0.48, 0.06), "nota_conferida", COR_VERDE, 0.92, 0.34)
+	# Claude (02/01/2027): maior, com o texto inteiro dentro, e mais perto da
+	# beirada da mesa para dar para apertar com o dedo.
+	painel_nota = _painel(Vector3(0.95, 1.85, -1.1), 1.45, 1.75)
+	painel_nota.rotation_degrees = Vector3(-8, -14, 0)
+	rotulo_nota = _rotulo(painel_nota, "", Vector3(0, 0.81, 0.03), 38, COR_TEXTO, false)
+	rotulo_nota.vertical_alignment = VERTICAL_ALIGNMENT_TOP
+	botao_nota = _botao(painel_nota, "✓ CONFERI A NOTA", Vector3(0, -0.64, 0.06), "nota_conferida", COR_VERDE, 1.25, 0.34)
 	painel_nota.visible = false
 
 	# Terminal / lançamento
@@ -2220,8 +2252,7 @@ func _montar_paineis() -> void:
 
 # ---------------------------------------------------------------- pochete
 # Inventário diegético (v2.6): pochete na cintura/coxa esquerda, segue o
-# corpo com suavidade. Abre/fechar: mão esquerda perto dela, palma esquerda
-# para cima por ~0,6 s, ou botão Y. Com a mão direita, apontar + gatilho
+# corpo com suavidade. Abre/fecha no botão Y. Com a mão direita, apontar + gatilho
 # equipa o item; gatilho na pochete aberta com item na mão guarda de volta.
 # Itens dão bônus, nunca bloqueiam a missão. Visual procedural original,
 # trocado por res://modelos/<item>.glb se o arquivo existir.
@@ -2329,9 +2360,6 @@ func _alternar_pochete(abrir: bool) -> void:
 		return
 	pochete_aberta = abrir
 	pochete_cooldown = 0.9
-	pochete_prox_armado = false
-	gesto_armado = false
-	gesto_palma_tempo = 0.0
 	_tocar("clique", -8.0)
 	var area_guardar: Area3D = pochete.get_meta("area_guardar")
 	area_guardar.collision_layer = 2 if abrir else 0
@@ -2434,24 +2462,8 @@ func _atualizar_pochete(delta: float) -> void:
 	var q_atual := pochete.global_transform.basis.get_rotation_quaternion()
 	var q_alvo := Basis(Vector3.UP, yaw_alvo).get_rotation_quaternion()
 	pochete.global_transform.basis = Basis(q_atual.slerp(q_alvo, peso))
-	# (a) Proximidade: mão esquerda encostou na pochete (rearma ao afastar)
-	var mao_gesto := _mao_gesto_pochete()
-	var dist_mao := mao_gesto.global_position.distance_to(pochete.global_position)
-	if dist_mao > 0.38:
-		pochete_prox_armado = true
-	elif dist_mao < 0.21 and pochete_prox_armado and pochete_cooldown <= 0.0:
-		_alternar_pochete(not pochete_aberta)
-	# (b) Gesto: palma esquerda para cima por ~0,6 s (controle virado,
-	# mão abaixo do rosto). Rearma quando a palma volta para baixo.
-	var palma_para_cima := mao_gesto.global_transform.basis.y.y < -0.5 \
-		and mao_gesto.global_position.y < camera.global_position.y - 0.12
-	if not palma_para_cima:
-		gesto_armado = true
-		gesto_palma_tempo = 0.0
-	elif gesto_armado and pochete_cooldown <= 0.0:
-		gesto_palma_tempo += delta
-		if gesto_palma_tempo >= 0.6:
-			_alternar_pochete(not pochete_aberta)
+	# Claude (02/01/2027): abre só no botão (Y/B). Por proximidade e por
+	# gesto ela abria sozinha e enchia a visão de itens.
 	# Usos por proximidade da mão direita (bônus, nunca bloqueia a missão)
 	if item_equipado == "estilete" or item_equipado == "fita-adesiva":
 		for c in caixas:
@@ -2698,6 +2710,7 @@ func _fechar_pausa(restaurar := true) -> void:
 func _process_pausa(_delta: float) -> void:
 	# Roda mesmo com a árvore pausada (nó Always): laser, cliques e o
 	# botão de menu respondem; missão/personagens/sons ficam congelados.
+	toque_espera = maxf(0.0, toque_espera - _delta)
 	if not pausado:
 		return
 	_atualizar_raios()
@@ -3112,14 +3125,48 @@ func _definir_menu_visivel(visivel: bool) -> void:
 func _posicionar_menu_panoramico() -> void:
 	# Vista de drone da frente da empresa: alto, longe, olhando a fachada
 	origem_base_y = 6.0
-	origem.position = Vector3(0, origem_base_y + altura_extra, -26.5)
-	origem.rotation_degrees = Vector3(0, 180, 0)
+	_alinhar_origem(Vector3(0, origem_base_y + altura_extra, -26.5), 180.0)
 
 
 func _posicionar_jogador_missao() -> void:
 	origem_base_y = 0.0
-	origem.position = Vector3(0, altura_extra, 3.1)
-	origem.rotation = Vector3.ZERO
+	_alinhar_origem(Vector3(0, altura_extra, 3.1), 0.0)
+
+
+func _alinhar_origem(ponto: Vector3, giro_graus: float) -> void:
+	# Claude (02/01/2027): põe a CABEÇA no ponto, olhando para o lado certo.
+	# Antes só a origem ia para lá: quem ligava o óculos virado para outro
+	# lado nascia de costas para o menu (David levou 2 min para achá-lo).
+	var cabeca := camera.transform
+	var frente := -cabeca.basis.z
+	var giro_cabeca := 0.0
+	if Vector2(frente.x, frente.z).length() > 0.05:
+		giro_cabeca = atan2(-frente.x, -frente.z)
+	var giro := deg_to_rad(giro_graus) - giro_cabeca
+	origem.rotation = Vector3(0, giro, 0)
+	var desvio := Basis(Vector3.UP, giro) * Vector3(cabeca.origin.x, 0, cabeca.origin.z)
+	origem.position = ponto - desvio
+
+
+func _reposicionar() -> void:
+	# Posição inicial da cena atual (drone no menu, doca na missão)
+	if etapa == 0 or etapa == 10:
+		_posicionar_menu_panoramico()
+	else:
+		_posicionar_jogador_missao()
+
+
+func _atualizar_alinhamento(delta: float) -> void:
+	# No primeiro quadro o óculos ainda não mandou a posição da cabeça.
+	# Espera ela chegar e assentar, e só então põe o menu na frente.
+	# (1,6 m cravado é o valor de fábrica; perto de zero é pose vazia.)
+	if not rastreio_visto and camera.position.y > 0.3 and not camera.position.is_equal_approx(Vector3(0, 1.6, 0)):
+		rastreio_visto = true
+		alinhar_em = 0.5
+	if alinhar_em >= 0.0 and not transicao_fade:
+		alinhar_em -= delta
+		if alinhar_em < 0.0:
+			_reposicionar()
 
 
 func _definir_cena_menu(visivel: bool) -> void:
@@ -3312,7 +3359,9 @@ func _aplicar_graficos() -> void:
 	# nível Alto e parou ao voltar para Leve, sinal de sobrecarga. Os três
 	# níveis agora mudam só nitidez e luzes, sem sombra em tempo real.
 	get_viewport().msaa_3d = Viewport.MSAA_2X
-	get_viewport().scaling_3d_scale = [0.85, 0.92, 1.0][grafico_nivel]
+	# Claude (02/01/2027): escala fixa em 1.0. Outro valor também passa a
+	# imagem por um buffer extra, suspeito do travamento.
+	get_viewport().scaling_3d_scale = 1.0
 	if luz_sol:
 		luz_sol.shadow_enabled = false
 	for i in range(luzes_omni.size()):
@@ -3320,8 +3369,9 @@ func _aplicar_graficos() -> void:
 		omni.visible = grafico_nivel >= 1 or i < 2
 		omni.shadow_enabled = false
 	if poeira_doca:
-		poeira_doca.visible = grafico_nivel >= 1
-		poeira_doca.emitting = grafico_nivel >= 1
+		# Poeira só no Alto, para tirar mais um suspeito do teste.
+		poeira_doca.visible = grafico_nivel >= 2
+		poeira_doca.emitting = grafico_nivel >= 2
 
 
 func _alternar_passthrough() -> void:
@@ -3346,7 +3396,7 @@ const TUTORIAL_PAGINAS := [
 	"1) CONTROLES\nAponte com o controle e aperte\no GATILHO para clicar e pegar caixas.\nAndar: analógico esquerdo.\nTeleporte: botão A. Giro: analógico direito.\nSentado/em pé: botão B.\nPochete de itens: botão Y.",
 	"2) A CHEGADA\nO entregador vem andando até você\ne entrega a NOTA FISCAL. Confira a nota\ne aperte a ALAVANCA da portaria para\nautorizar o caminhão entrar na doca.",
 	"3) CONFERÊNCIA E ESTOQUE\nConfira caixa por caixa: certa vai para\na MESA; errada ou avariada, para o\npalete vermelho DIVERGÊNCIAS. Depois\nlance cada item no SISTEMA e guarde\ncada caixa no vão da prateleira.",
-	"4) POCHETE DE ITENS\nBotão Y, mão esquerda perto da cintura\nou palma esquerda para cima abrem a\npochete. Equipe com a mão direita:\nleitor bipa caixa, estilete abre caixa\nda mesa, caneta assina a nota e fita\nlacra a caixa avariada. Tudo bônus!",
+	"4) POCHETE DE ITENS\nO botão Y abre e fecha a pochete.\nAponte para um item e aperte o gatilho:\nleitor bipa caixa, estilete abre caixa\nda mesa, caneta assina a nota e fita\nlacra a caixa avariada. Tudo bônus!",
 ]
 
 
@@ -3502,14 +3552,14 @@ func _descarga_pronta() -> void:
 
 func _texto_nota() -> String:
 	if tutorial_guiado:
-		return "NOTA FISCAL nº 0001 (treino)\nMercado Bom Preço\n———————————————\n2 caixas  •  Arroz 5 kg\n1 caixa  •  Leite 1 L\n———————————————\nTotal: 3 caixas\nÉ só um exemplo do tutorial!"
+		return "NOTA FISCAL nº 0001 (treino)\nMercado Bom Preço\n\n2 caixas  •  Arroz 5 kg\n1 caixa  •  Leite 1 L\n\nTotal: 3 caixas"
 	var dados := _dados_onda()
 	var entregador_dados: Dictionary = dados.get("entregador", {})
-	var linhas := "NOTA FISCAL nº %d\nMercado Bom Preço\nTransportadora: %s\n———————————————\n" % [
+	var linhas := "NOTA FISCAL nº %d\nMercado Bom Preço\nTransportadora: %s\n\n" % [
 		int(dados.get("numero_nota", 1042)), str(entregador_dados.get("empresa", "TransRápida"))]
 	for item in dados.get("nota_itens", []):
 		linhas += "%d caixa(s)  •  %s\n" % [int(item["qtd"]), str(item["nome"])]
-	linhas += "———————————————\nTotal: %d caixas\nConfira se chegou tudo certinho!" % int(dados.get("nota_total", 0))
+	linhas += "Total: %d caixas" % int(dados.get("nota_total", 0))
 	return linhas
 
 
@@ -3538,11 +3588,11 @@ func _ao_clicar(tipo: String, id: String, mao: XRController3D) -> void:
 				if tutorial_guiado:
 					_objetivo("Tutorial 4 de 4 — Confira a nota fiscal.", "Leia os itens na prancheta da mesa e aperte CONFERI A NOTA.")
 				else:
-					_objetivo(_prefixo_onda() + "Etapa 2 de 6 — Confira a nota fiscal.", "Leia os itens e aperte CONFERI A NOTA. Dica: caneta/prancheta da pochete (Y) dão bônus de assinatura.")
+					_objetivo(_prefixo_onda() + "Etapa 2 de 6 — Confira a nota fiscal.", "Leia os itens e aperte CONFERI A NOTA: laser + gatilho, ou encoste o dedo no botão.")
 				# Entregou a nota: sai da frente andando para o lado
 				caminhando = true
 				var tw_e := _novo_tween_fluxo()
-				tw_e.tween_property(entregador, "position", Vector3(2.85, 0, -3.25), 1.7)
+				tw_e.tween_property(entregador, "position", Vector3(-0.35, 0, -3.3), 1.3)
 				tw_e.tween_callback(func() -> void: caminhando = false)
 			elif etapa != 0 and etapa != 10:
 				if tutorial_guiado:
@@ -3890,7 +3940,11 @@ func _soltar_caixa() -> void:
 			if not c["divergente"]:
 				c["estado"] = "conferencia_ok"
 				_encaixar_na_mesa(c)
-				_pontuar(100, true)
+				# Só na primeira vez: dava para somar +100 sem parar
+				# pegando e soltando a mesma caixa.
+				if not c.get("pontuada", false):
+					c["pontuada"] = true
+					_pontuar(100, true)
 				_objetivo(_prefixo_onda() + "Etapa 4 de 6 — Caixa certa na mesa! ✓", _restantes_texto())
 			else:
 				c["estado"] = "doca"
@@ -3920,10 +3974,10 @@ func _soltar_caixa() -> void:
 			var escala: float = c.get("escala", 1.0)
 			c["estado"] = "prateleira"
 			if escala >= 0.99:
-				no.global_position = alvo + Vector3(0, float(ja_guardadas) * 0.56, 0)
+				no.global_position = alvo + Vector3(0, _altura_no_vao(ja_guardadas, escala), 0)
 			else:
 				no.global_position = alvo + Vector3(0,
-					-0.28 * (1.0 - escala) + float(ja_guardadas / 2) * 0.56 * escala,
+					-0.28 * (1.0 - escala) + _altura_no_vao(ja_guardadas / 2, escala),
 					-0.23 if ja_guardadas % 2 == 0 else 0.23)
 			no.rotation = Vector3(0, deg_to_rad(-90), 0)
 			_pontuar(120, true)
@@ -3936,6 +3990,11 @@ func _soltar_caixa() -> void:
 	else:
 		c["estado"] = "doca"
 		c["velocidade_y"] = 0.0
+
+
+func _altura_no_vao(andar: int, escala: float) -> float:
+	# Três prateleiras a cada 0,67 m; o que passar disso empilha no topo.
+	return float(mini(andar, 2)) * 0.67 + float(maxi(andar - 2, 0)) * 0.56 * escala
 
 
 func _dentro_da_zona(pos: Vector3, zona: Dictionary) -> bool:
@@ -4085,6 +4144,11 @@ func _ao_apertar_botao(acao: String, mao: XRController3D) -> void:
 				var alvo: Area3D = resultado["collider"]
 				_ao_clicar(str(alvo.get_meta("tipo")), str(alvo.get_meta("id")), mao)
 		"ax_button":
+			# Apontando para um botão, A/X clica nele (como nos menus do Quest)
+			var mirado := _mirar(mao)
+			if mirado and str(mirado.get_meta("tipo")) == "botao":
+				_ao_clicar("botao", str(mirado.get_meta("id")), mao)
+				return
 			# Teleporte na mão dominante (A direita / X esquerda); a outra recentraliza
 			if mao == _mao_teleporte():
 				_teleportar()
@@ -4157,11 +4221,7 @@ func _teleportar() -> void:
 
 
 func _recentralizar() -> void:
-	# Volta para a posição inicial (drone no menu, doca na missão)
-	if etapa == 0 or etapa == 10:
-		_posicionar_menu_panoramico()
-	else:
-		_posicionar_jogador_missao()
+	_reposicionar()
 	_tocar("clique")
 
 
@@ -4260,6 +4320,8 @@ func _atualizar_projecao(delta: float) -> void:
 
 func _process(delta: float) -> void:
 	tempo_anim += delta
+	_atualizar_alinhamento(delta)
+	_atualizar_diagnostico(delta)
 	if personagem and personagem.visible:
 		# Mascote do pátio respirando e balançando os braços (de frente
 		# para o drone no menu; de frente para a doca na missão).
@@ -4285,14 +4347,9 @@ func _process(delta: float) -> void:
 	if caminhao_andando:
 		for roda in rodas:
 			(roda as MeshInstance3D).rotate_x(delta * 2.4)
-	# Ambiente vivo do galpão: empilhadeira vai/volta, funcionário caminha
+	# Ambiente vivo do galpão: funcionário caminha
 	# (atrás da fachada no menu panorâmico, nem anima)
 	var no_menu: bool = fachada_menu != null and fachada_menu.visible
-	if empilhadeira and not no_menu:
-		var ciclo := fmod(tempo_anim * 0.055, 2.0)
-		var t_emp := ciclo if ciclo < 1.0 else 2.0 - ciclo
-		empilhadeira.position.z = lerpf(-3.0, 4.2, t_emp)
-		empilhadeira.rotation_degrees.y = 180.0 if ciclo < 1.0 else 0.0
 	if funcionario_galpao and not no_menu:
 		var ciclo_f := fmod(tempo_anim * 0.045 + 0.5, 2.0)
 		var t_fun := ciclo_f if ciclo_f < 1.0 else 2.0 - ciclo_f
@@ -4339,11 +4396,14 @@ func _process(delta: float) -> void:
 				tutorial_passo = 1
 				_tocar("acerto")
 				_objetivo("Tutorial 2 de 4 — Abra a pochete e equipe um item.",
-					"Botão Y/B da mão não dominante, palma para cima ou mão perto da cintura abre a pochete. Aponte para um item e aperte o gatilho.")
+					"O botão Y abre a pochete. Aponte para um item e aperte o gatilho.")
 		elif tutorial_passo == 1 and item_equipado != "":
 			tutorial_passo = 2
 			_tocar("acerto")
 			_tutorial_chamar_entregador()
+	# A prancheta da mesa fica atrás da nota aberta: só aparece com ela fechada
+	if prancheta_mesa and etapa in [2, 3, 4, 5, 7, 8]:
+		prancheta_mesa.visible = not painel_nota.visible
 	_atualizar_destaque()
 	_atualizar_dica_mira()
 	_atualizar_projecao(delta)
@@ -4362,7 +4422,7 @@ func _alvo_destaque() -> Vector3:
 				return entregador.global_position + Vector3(0, 2.45, 0)
 		2:
 			if painel_nota.visible and botao_nota:
-				return botao_nota.global_position + Vector3(0, 0.42, 0)
+				return Vector3.INF  # o anel cobria a nota e o botão
 			return Vector3(0.75, 1.55, -1.25)  # prancheta na mesa
 		7:
 			return Vector3(1.45, 2.05, -2.95)  # poste AUTORIZAR
@@ -4438,7 +4498,10 @@ func _colidir_origem() -> void:
 		return
 	# Limites invisíveis + sólidos principais (mesa, palete, terminal,
 	# prateleira, caminhão, entregador e caixas): não atravessa objeto/boneco.
-	var pos := origem.global_position
+	# Claude (02/01/2027): mede pela cabeça. Medindo pela origem, quem andava
+	# de verdade pela sala atravessava a mesa.
+	var inicio := Vector3(camera.global_position.x, origem.global_position.y, camera.global_position.z)
+	var pos := inicio
 	for passagem in range(2):
 		pos.x = clampf(pos.x, -10.2, 10.2)
 		pos.z = clampf(pos.z, -3.55, 9.75)
@@ -4473,7 +4536,7 @@ func _colidir_origem() -> void:
 				dir.y = 0
 				pos = centro + dir.normalized() * r_min
 				pos.y = origem.global_position.y
-	origem.global_position = pos
+	origem.global_position += pos - inicio
 
 func _realcar(alvo_botao: Node3D, alvo_nome: Node3D) -> void:
 	# Claude (01/01/2027): menu responde como o de qualquer jogo. O botão
@@ -4490,6 +4553,56 @@ func _realcar(alvo_botao: Node3D, alvo_nome: Node3D) -> void:
 		if alvo_nome:
 			alvo_nome.visible = true
 		nome_realcado = alvo_nome
+
+
+func _tocar_com_dedo(mao: XRController3D) -> Node3D:
+	# Claude (02/01/2027): botão também aceita o dedo. No vídeo o David
+	# empurrou CONFERI A NOTA com a mão e nada aconteceu. Vale só ao
+	# encostar; para apertar de novo, precisa afastar a mão.
+	var ponta := mao.global_transform * Vector3(0, 0, -0.1 * ESCALA_LUVA)
+	var consulta := PhysicsPointQueryParameters3D.new()
+	consulta.position = ponta
+	consulta.collision_mask = 2
+	consulta.collide_with_areas = true
+	consulta.collide_with_bodies = false
+	var achada: Area3D = null
+	for r in get_world_3d().direct_space_state.intersect_point(consulta, 8):
+		var area := r["collider"] as Area3D
+		if area and str(area.get_meta("tipo", "")) == "botao" and absf(area.to_local(ponta).z) < 0.07:
+			achada = area
+			break
+	var antes = toque_atual.get(mao)
+	toque_atual[mao] = achada
+	if achada == null:
+		return null
+	var realce: Node3D = null
+	if achada.has_meta("realce"):
+		realce = achada.get_meta("realce")
+	if antes == null and toque_espera <= 0.0 and not transicao_fade:
+		toque_espera = 0.5
+		ultimo_ponto_mira = ponta
+		mao.trigger_haptic_pulse("haptic", 0.0, 0.5, 0.06, 0.0)
+		_ao_clicar("botao", str(achada.get_meta("id")), mao)
+	return realce
+
+
+func _atualizar_diagnostico(delta: float) -> void:
+	if not MOSTRAR_DIAGNOSTICO or rotulo_diagnostico == null:
+		return
+	diagnostico_tempo += delta
+	if diagnostico_tempo < 1.0:
+		return
+	diagnostico_tempo = 0.0
+	var aberto := int(Time.get_ticks_msec() / 1000.0)
+	var linha := "teste %d:%02d  •  %d fps  •  %d desenhos  •  %d MB vídeo  •  %d nós" % [
+		aberto / 60, aberto % 60, int(Performance.get_monitor(Performance.TIME_FPS)),
+		int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)),
+		int(Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / 1048576.0),
+		int(Performance.get_monitor(Performance.OBJECT_NODE_COUNT))]
+	rotulo_diagnostico.text = linha
+	diagnostico_registro += 1
+	if diagnostico_registro % 10 == 0:
+		print("DIAG etapa=", etapa, " ", linha)
 
 
 func _atualizar_raios() -> void:
@@ -4516,6 +4629,9 @@ func _atualizar_raios() -> void:
 					alvo_nome = alvo.get_meta("nome_item")
 		raio.scale = Vector3(1, comprimento, 1)
 		raio.position = Vector3(0, 0, -comprimento / 2.0)
+		var tocado := _tocar_com_dedo(mao)
+		if tocado:
+			alvo_botao = tocado
 	_realcar(alvo_botao, alvo_nome)
 	# Marcador de teleporte quando a mão direita aponta para o chão
 	var destino := _ponto_teleporte()

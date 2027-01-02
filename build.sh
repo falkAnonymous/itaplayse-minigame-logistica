@@ -74,6 +74,14 @@ for modelo in caminhao-bau-novo caminhao-doca rack-cheio; do
   origem="$BASE/novo-jogo/jogo/assets/caminhao-e-racks/$modelo.glb"
   if [ -f "$origem" ]; then cp "$origem" "$BASE/jogo/modelos/$modelo.glb"; fi
 done
+# Mesa (nome novo, para não cair no arquivo antigo), empilhadeira e prateleira.
+if [ -f "$LUVA/mesa-conferencia.glb" ]; then
+  cp "$LUVA/mesa-conferencia.glb" "$BASE/jogo/modelos/mesa-conferencia-nova.glb"
+fi
+for modelo in empilhadeira-nova prateleira-missao; do
+  origem="$BASE/novo-jogo/jogo/assets/empilhadeira-e-prateleira/$modelo.glb"
+  if [ -f "$origem" ]; then cp "$origem" "$BASE/jogo/modelos/$modelo.glb"; fi
+done
 "$GODOT" --headless --path "$BASE/jogo" --import || true
 
 # --- 1) export base do Godot (sem Gradle/plugin; entra na etapa 2) ---
